@@ -29,9 +29,9 @@ export async function getDocs(q: AppQuery) { const params = new URLSearchParams(
 export async function setDoc(ref: AppRef, data: any, _options?: unknown) { return apiRequest(`/api/data/${ref.collection}`, 'POST', { ...data, id: ref.id }); }
 export async function updateDoc(ref: AppRef, data: any) { return apiRequest(`/api/data/${ref.collection}`, 'PATCH', { ...data, _id: ref.id }); }
 export async function deleteDoc(ref: AppRef) { return apiRequest(`/api/data/${ref.collection}?id=${encodeURIComponent(ref.id || '')}`, 'DELETE'); }
-export function useDoc<T = any>(ref: AppRef | null) {
+export function useDoc<T = any>(ref: AppRef | null, refreshKey = 0) {
   const [data, setData] = useState<T | null>(null); const [loading, setLoading] = useState(Boolean(ref)); const [error, setError] = useState<Error | null>(null);
-  useEffect(() => { if (!ref) { setLoading(false); return; } let cancelled = false; setLoading(true); getDoc(ref).then(result => { if (!cancelled) { setData(result.data() as T || null); setLoading(false); } }).catch(e => { if (!cancelled) { setError(e); setLoading(false); } }); return () => { cancelled = true; }; }, [ref?.path]);
+  useEffect(() => { if (!ref) { setLoading(false); return; } let cancelled = false; if (refreshKey === 0) setLoading(true); getDoc(ref).then(result => { if (!cancelled) { setData(result.data() as T || null); setLoading(false); } }).catch(e => { if (!cancelled) { setError(e); setLoading(false); } }); return () => { cancelled = true; }; }, [ref?.path, refreshKey]);
   return { data, loading, error };
 }
 export function useCollection<T = any>(q: AppQuery | null, _path?: string) {

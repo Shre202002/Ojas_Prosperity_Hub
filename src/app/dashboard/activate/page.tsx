@@ -18,6 +18,7 @@ import { useCart } from '@/lib/cart';
 import { isPlanFilled } from '@/lib/bv-plan';
 import { isActivated } from '@/lib/activation';
 import { SITE, whatsappLink } from '@/lib/site-config';
+import { useActivationWatcher } from '@/lib/use-activation-watcher';
 import { useCompanyPayment, useCompanyQr } from '@/lib/use-company-qr';
 
 const PlanPickerDialog = dynamic(() => import('@/components/store/PlanPickerDialog').then((m) => m.PlanPickerDialog), { ssr: false });
@@ -73,7 +74,8 @@ function ActivateContent() {
   const forMember = Boolean(memberId && memberId !== user?.uid);
 
   const distributorRef = useMemoFirebase(() => (db && target ? doc(db, 'distributors', target) : null), [db, target]);
-  const { data: distributor } = useDoc(distributorRef);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const { data: distributor } = useDoc(distributorRef, refreshTick);
   const kycQuery = useMemoFirebase(() => (db && target ? query(collection(db, 'kycSubmissions'), where('distributorId', '==', target)) : null), [db, target]);
   const { data: submissions } = useCollection(kycQuery, 'kyc');
   const latest: any = submissions?.[0];
@@ -99,6 +101,8 @@ function ActivateContent() {
   useEffect(() => { if (!user) return; loadPay(); const t = setInterval(loadPay, 60_000); return () => clearInterval(t); }, [user, loadPay]);
   useEffect(() => { if (distributor && isActivated(distributor)) router.replace(forMember ? '/dashboard/network' : '/dashboard'); }, [distributor, router, forMember]);
 
+  // Activation is automatic: once the payment is verified and the documents are in, the server activates the account. Keep checking while waiting.
+  useActivationWatcher(Boolean(distributor && !isActivated(distributor)), () => setRefreshTick((t) => t + 1), forMember ? memberId : undefined);
   const phoneOk = isValidPhoneNumber(phone || '');
   const verified = pay?.status === 'paid';
   const ready = phoneOk && verified && docsDone;
@@ -108,7 +112,7 @@ function ActivateContent() {
     if (!planReady) return;
     setBusy(true);
     try {
-      const r = await apiRequest('/api/payments/qr', 'POST', { packageId: selected.id, items: items.map((i) => ({ id: i.id, qty: i.qty })), memberId: forMember ? memberId : undefined, utr: form.utr, amountPaid: Number(form.amountPaid), paidAt: new Date(form.paidAt).toISOString(), payerName: form.payerName });
+      const r = await apiRequest('/api/payments/qr', 'POST', { packageId: selected.id, items: items.map((i) => ({ id: i.id, qty: i.qty })), memberId: forMember ? memberId : undefined, phone, utr: form.utr, amountPaid: Number(form.amountPaid), paidAt: new Date(form.paidAt).toISOString(), payerName: form.payerName });
       setPay(r.data); clearCart();
       toast({ title: 'Payment submitted', description: 'We will verify it within 12-24 hours. You can upload your documents meanwhile.' });
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not submit', description: e.message }); }
@@ -201,7 +205,8 @@ function ActivateContent() {
                     <div className="space-y-1.5"><Label htmlFor="when">Date & time of payment</Label><Input id="when" type="datetime-local" max={localNow()} value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} /></div>
                     <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="payer">Paid from (name or UPI ID)</Label><Input id="payer" value={form.payerName} onChange={(e) => setForm({ ...form, payerName: e.target.value })} /></div>
                   </div>
-                  <Button className="w-full" disabled={busy || !form.utr.trim() || !Number(form.amountPaid) || !form.payerName.trim()} onClick={submitPayment}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit payment for verification'}</Button>
+                  {!phoneOk && <p className="text-xs font-medium text-destructive">Enter your phone number in step 1 first. It is used to activate your account automatically.</p>}
+                  <Button className="w-full" disabled={busy || !phoneOk || !form.utr.trim() || !Number(form.amountPaid) || !form.payerName.trim()} onClick={submitPayment}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit payment for verification'}</Button>
                 </div>
               )}
             </>

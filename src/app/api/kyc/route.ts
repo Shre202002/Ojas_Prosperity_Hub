@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/server-auth';
 import { getMongoDb } from '@/lib/mongodb';
 import { uploadKycFile } from '@/lib/imagekit';
 import { notifyAdmins } from '@/lib/notifications';
+import { tryAutoActivate } from '@/lib/member-activation';
 import { publicSubmission } from '@/lib/kyc-docs';
 import { checkAddress, checkAddressProofNumber, checkIdNumber, DOC_LABELS } from '@/lib/kyc-rules';
 
@@ -24,6 +25,7 @@ export async function POST(request: NextRequest) {
     const data = { ...(existing || {}), id: existing?.id || `KYC_${session.uid}_${Date.now()}`, distributorId: session.uid, sponsorId: distributor.sponsorId || null, reviewerType: distributor.sponsorId ? 'sponsor' : 'admin', submittedBy: 'self', status: 'pending', ...documents, idType, idNumber: idCheck.value, addressProofType, addressProofNumber: addrNoCheck.value, address: addrCheck.value, submittedAt: existing?.submittedAt || now, updatedAt: now, reviewedBy: null, reviewedAt: null, rejectionReason: null };
     await db.collection('kycSubmissions').updateOne({ id: data.id }, { $set: data }, { upsert: true }); await db.collection('distributors').updateOne({ uid: session.uid }, { $set: { kycStatus: 'pending', updatedAt: now } });
     await notifyAdmins({ type: 'kyc_submitted', title: 'New KYC to review', body: `${distributor.name || 'A member'} submitted KYC documents.`, link: '/dashboard/admin/kyc' });
+    await tryAutoActivate(session.uid); // payment already verified? then the account activates as soon as the documents are in
     return NextResponse.json({ data: publicSubmission(data) });
   } catch (error: any) { return NextResponse.json({ error: error.message || 'Could not submit KYC.' }, { status: error.message?.includes('Authentication') ? 401 : 400 }); }
 }

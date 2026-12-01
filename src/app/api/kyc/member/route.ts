@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/server-auth';
 import { getMongoDb } from '@/lib/mongodb';
 import { uploadKycFile } from '@/lib/imagekit';
 import { publicSubmission } from '@/lib/kyc-docs';
+import { tryAutoActivate } from '@/lib/member-activation';
 
 export const runtime = 'nodejs';
 const TYPES = ['idProof', 'addressProof', 'selfie'] as const;
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
     const data = { ...(existing || {}), id: existing?.id || `KYC_${distributorId}_${Date.now()}`, distributorId, sponsorId: member.sponsorId || null, reviewerType: 'sponsor', submittedBy: 'sponsor', status: 'verified', ...documents, submittedAt: existing?.submittedAt || now, updatedAt: now, reviewedBy: session.uid, reviewedAt: now, rejectionReason: null, rejectedDocuments: [] };
     await db.collection('kycSubmissions').updateOne({ id: data.id }, { $set: data }, { upsert: true });
     await db.collection('distributors').updateOne({ uid: distributorId }, { $set: { kycStatus: 'verified', updatedAt: now } });
+    await tryAutoActivate(distributorId);
     return NextResponse.json({ data: publicSubmission(data) });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Could not upload KYC documents.' }, { status: error.message?.includes('Authentication') ? 401 : 400 });

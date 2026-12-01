@@ -7,6 +7,7 @@ import { motion } from 'framer-motion';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc, signOut, apiRequest } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
 import { NotificationBell } from '@/components/layout/NotificationBell';
+import { useActivationWatcher } from '@/lib/use-activation-watcher';
 import {
   LayoutDashboard, Network, User, ShieldCheck, LogOut, Package, ClipboardCheck, Sparkles, History, Globe, ShoppingBag,
   Fingerprint, WalletCards, Menu, Loader2, GalleryHorizontal, Moon, Sun, ChevronDown, type LucideIcon,
@@ -95,9 +96,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const setTheme = (d: boolean) => { setDark(d); try { localStorage.setItem('sjapl_dash_theme', d ? 'dark' : 'light'); } catch { /* ignore */ } };
 
   const distributorRef = useMemoFirebase(() => (user && db ? doc(db, 'distributors', user.uid) : null), [db, user?.uid]);
-  const { data: distributor } = useDoc(distributorRef);
+  const [activationTick, setActivationTick] = useState(0);
+  const { data: distributor } = useDoc(distributorRef, activationTick);
 
   useEffect(() => { if (!loading && !user) router.push('/login'); }, [user, loading, router]);
+  // A member waiting for verification: when the server activates the account, refresh the profile so the "not activated" banner disappears by itself.
+  useActivationWatcher(Boolean(distributor && distributor.rank !== 'Admin' && !isActivated(distributor)), () => setActivationTick((t) => t + 1));
   // Pending QR payments waiting for the Super Admin, shown as a count on the nav item.
   const [pendingPayments, setPendingPayments] = useState(0);
   const [pendingTransfers, setPendingTransfers] = useState(0);

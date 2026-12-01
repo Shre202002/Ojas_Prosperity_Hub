@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/server-auth';
 import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { releaseStock } from '@/lib/stock';
+import { tryAutoActivate } from '@/lib/member-activation';
 
 export const runtime = 'nodejs';
 const PAGE_SIZE = 50;
@@ -41,6 +42,7 @@ export async function PATCH(request: NextRequest) {
     if (typeof orderId !== 'string' || !['verified', 'rejected'].includes(status)) throw new Error('A valid decision is required.');
     const db = await getMongoDb();
     const session = (await getMongoClient()).startSession();
+    let verifiedMember = '';
     try {
       await session.withTransaction(async () => {
         const transactions = db.collection<any>('transactions');
@@ -61,9 +63,12 @@ export async function PATCH(request: NextRequest) {
         }
         await transactions.updateOne({ _id: orderId as any }, { $set: { status: 'paid', capturedAt: now, bvAtPurchase: t.bvAtQuote, rateAtPurchase: t.rateAtQuote, priceAtPurchase: t.priceAtQuote, verifiedBy: token.uid, verifiedAt: now, updatedAt: now } }, { session });
         await records.updateOne({ _id: orderId as any }, { $set: { status: 'verified', verifiedBy: token.uid, verifiedAt: now } }, { session });
+        verifiedMember = String(t.distributorId || '');
         await appendCompanyLedger({ entryType: 'purchase_revenue', direction: 'credit', amount: Number(t.priceAtQuote), referenceCollection: 'transactions', referenceId: orderId, userId: String(t.distributorId || ''), packageId: t.packageId || null, bv: t.bvAtQuote || null, description: `Purchase (QR ${t.utr}): ${t.packageId || 'package'}` }, session);
       });
     } finally { await session.endSession(); }
+    // Payment verified: activate the member now if their phone and documents are already in (otherwise it happens when the documents arrive).
+    if (verifiedMember) await tryAutoActivate(verifiedMember);
     return NextResponse.json({ success: true });
   } catch (error) { return fail(error, 'Could not update the payment.'); }
 }

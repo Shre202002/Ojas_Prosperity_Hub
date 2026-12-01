@@ -39,6 +39,9 @@ export async function POST(request: NextRequest) {
     if (!Number.isFinite(amountPaid) || amountPaid <= 0) throw new Error('Enter the amount you paid.');
     const paidAt = new Date(body.paidAt);
     if (Number.isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 5 * 60_000) throw new Error('Enter the date and time you paid.');
+    const activationPhone = String(body.phone || '').trim();
+    if (!/^\+\d{8,15}$/.test(activationPhone)) throw new Error('Enter a valid phone number first; it is used to activate your account.');
+    if (await (await collection<any>('distributors')).countDocuments({ phone: activationPhone, uid: { $ne: target } }) >= 5) throw new Error('This phone number already has 5 accounts. Please use a different number.');
     const payerName = String(body.payerName || '').trim().slice(0, 80);
     if (payerName.length < 2) throw new Error('Enter the name or UPI ID you paid from.');
 
@@ -51,7 +54,7 @@ export async function POST(request: NextRequest) {
       _id: `QR-${target.slice(0, 8)}-${now.getTime()}`, method: 'manual_qr', status: 'submitted', distributorId: target, enrolledBy: token.uid,
       packageId: quote.pkg.id, items: quote.lines, itemsBv: quote.totalBv, bvAtQuote: quote.pkg.bv, rateAtQuote: quote.rateAtQuote, priceAtQuote: quote.priceAtQuote,
       amount: Math.round(quote.priceAtQuote * 100), currency: quote.pkg.currency || 'INR',
-      utr, amountPaid, paidAt, payerName, submittedAt: now, createdAt: now,
+      utr, amountPaid, paidAt, payerName, activationPhone, submittedAt: now, createdAt: now,
     };
     // Stock is reserved now, together with both payment records, so units cannot be sold twice while the payment waits 12-24 h for
     // verification. A rejected payment puts them back (see /api/admin/payments). Everything commits or nothing does.
