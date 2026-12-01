@@ -18,6 +18,7 @@ import { useCart } from '@/lib/cart';
 import { isPlanFilled } from '@/lib/bv-plan';
 import { isActivated } from '@/lib/activation';
 import { SITE } from '@/lib/site-config';
+import { useCompanyPayment, useCompanyQr } from '@/lib/use-company-qr';
 
 const PlanPickerDialog = dynamic(() => import('@/components/store/PlanPickerDialog').then((m) => m.PlanPickerDialog), { ssr: false });
 const money = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -71,6 +72,8 @@ function ActivateContent() {
   const latest: any = submissions?.[0];
   const docsDone = Boolean(latest?.idProof && latest?.addressProof && latest?.selfie);
 
+  const { url: qrUrl, failed: qrFailed } = useCompanyQr();
+  const pay_to = useCompanyPayment();
   const [phone, setPhone] = useState('');
   const [packages, setPackages] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
@@ -161,26 +164,26 @@ function ActivateContent() {
                 <div className="space-y-4 rounded-xl border p-4">
                   <p className="font-semibold">1. Scan and pay exactly {money(selected.price)}</p>
                   <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-                    {settings.paymentQrUrl && <img src={settings.paymentQrUrl} alt="Company payment QR code" className="h-48 w-48 shrink-0 rounded-lg border bg-white object-contain p-1" />}
+                    {qrUrl ? <img src={qrUrl} alt="Company payment QR code" className="h-48 w-48 shrink-0 rounded-lg border bg-white object-contain p-1" /> : qrFailed ? <div className="grid h-48 w-48 shrink-0 place-items-center rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground">QR image is temporarily unavailable. Pay with the UPI ID or bank details, or contact us.</div> : <div className="grid h-48 w-48 shrink-0 place-items-center rounded-lg border"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}
                     <div className="w-full min-w-0 text-sm">
-                      {settings.payeeName && <CopyRow label="Pay to" value={settings.payeeName} />}
-                      {settings.upiId && <CopyRow label="UPI ID" value={settings.upiId} mono />}
+                      {pay_to?.upiId && <CopyRow label="UPI ID" value={pay_to.upiId} mono />}
                       <p className="pt-1 text-muted-foreground">Keep the Transaction ID / UTR from your payment app.</p>
                     </div>
                   </div>
-                  {settings.bank && (
-                    <details className="rounded-lg border p-3 text-sm">
-                      <summary className="cursor-pointer font-semibold">Or pay by bank transfer</summary>
+                  {pay_to && pay_to.bank.accountNumber && (
+                    <div className="rounded-lg border p-3 text-sm">
+                      <p className="font-semibold">Or pay by bank transfer</p>
                       <div className="mt-2 divide-y">
-                        <CopyRow label="Account name" value={settings.payeeName} />
-                        <CopyRow label="Account number" value={settings.bank.accountNumber} mono />
-                        <CopyRow label="IFSC" value={settings.bank.ifsc} mono />
-                        <CopyRow label="Bank" value={settings.bank.bankName} />
-                        <CopyRow label="Branch" value={settings.bank.branch} />
-                        <CopyRow label="Account type" value={settings.bank.accountType} />
+                        <CopyRow label="Account name" value={pay_to.payeeName} />
+                        <CopyRow label="Bank" value={pay_to.bank.bankName} />
+                        <CopyRow label="Branch" value={pay_to.bank.branch} />
+                        <CopyRow label="Account number" value={pay_to.bank.accountNumber} mono />
+                        <CopyRow label="Account type" value={pay_to.bank.accountType} />
+                        <CopyRow label="IFSC" value={pay_to.bank.ifsc} mono />
+                        <CopyRow label="MICR" value={pay_to.bank.micr} mono />
                       </div>
                       <p className="mt-2 text-xs text-muted-foreground">Pay only into this company account.</p>
-                    </details>
+                    </div>
                   )}
                   <p className="font-semibold">2. Enter your payment details</p>
                   <div className="grid gap-3 sm:grid-cols-2">

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, collection, query, useUser } from '@/lib/app-auth';
 import { GenealogyTree } from '@/components/network/GenealogyTree';
+import { TreeSkeleton } from '@/components/network/TreeSkeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Network, Users, Search, ShieldCheck, Globe } from 'lucide-react';
@@ -96,7 +97,7 @@ export default function AdminTreesPage() {
               <CardDescription>All users on the Admin's left and right legs. Click an open slot to add a member there, or copy a member's join link to place a new member below them on the same side.</CardDescription>
             </CardHeader>
             <CardContent className="p-0">
-              {displayRootId && <GenealogyTree rootId={displayRootId} unrestricted={true} joinCodes={{ left: adminRoot?.leftReferralCode, right: adminRoot?.rightReferralCode }} addMemberAs={user?.uid} />}
+              {!displayRootId ? <TreeSkeleton /> : <GenealogyTree rootId={displayRootId} unrestricted={true} joinCodes={{ left: adminRoot?.leftReferralCode, right: adminRoot?.rightReferralCode }} addMemberAs={user?.uid} />}
             </CardContent>
           </Card>
         </TabsContent>

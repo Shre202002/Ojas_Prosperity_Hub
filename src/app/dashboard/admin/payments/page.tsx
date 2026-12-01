@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ImagePlus, Loader2, QrCode, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, QrCode, Search, XCircle } from 'lucide-react';
 import { apiRequest } from '@/lib/app-auth';
-import { COMPANY_PAYMENT } from '@/lib/payment-details';
+import { useCompanyPayment, useCompanyQr } from '@/lib/use-company-qr';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -27,9 +27,8 @@ export default function AdminPaymentsPage() {
   const [more, setMore] = useState(false);
   const [working, setWorking] = useState('');
   const [utr, setUtr] = useState(''), [name, setName] = useState(''), [status, setStatus] = useState('');
-  const [qr, setQr] = useState({ paymentQrUrl: '', upiId: '', payeeName: '' });
-  const [savingQr, setSavingQr] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const { url: qrUrl, failed: qrFailed } = useCompanyQr();
+  const company = useCompanyPayment();
   const requestId = useRef(0);
 
   // Search runs on the server against the paymentVerifications collection; a newer request always wins over a slower older one.
@@ -47,7 +46,6 @@ export default function AdminPaymentsPage() {
     const t = setTimeout(() => { setLoading(true); load(1).catch((e) => toast({ variant: 'destructive', title: 'Could not load payments', description: e.message })).finally(() => setLoading(false)); }, 300);
     return () => clearTimeout(t);
   }, [load, toast]);
-  useEffect(() => { apiRequest('/api/admin/settings').then((s) => setQr({ paymentQrUrl: s.data.paymentQrUrl || '', upiId: s.data.upiId || '', payeeName: s.data.payeeName || '' })).catch(() => undefined); }, []);
 
   async function decide(row: any, next: 'verified' | 'rejected') {
     let reason = '';
@@ -57,25 +55,6 @@ export default function AdminPaymentsPage() {
     try { await apiRequest('/api/admin/payments', 'PATCH', { orderId: row.orderId, status: next, reason }); await load(1); toast({ title: next === 'verified' ? 'Payment verified' : 'Payment rejected' }); }
     catch (e: any) { toast({ variant: 'destructive', title: 'Action failed', description: e.message }); }
     finally { setWorking(''); }
-  }
-
-  async function uploadQr(file?: File) {
-    if (!file) return;
-    setUploading(true);
-    try {
-      const body = new FormData(); body.append('file', file);
-      const res = await fetch('/api/admin/upload', { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('sjapl_session_token') || ''}` }, body });
-      const result = await res.json(); if (!res.ok) throw new Error(result.error || 'Upload failed.');
-      setQr((q) => ({ ...q, paymentQrUrl: result.url }));
-    } catch (e: any) { toast({ variant: 'destructive', title: 'Upload failed', description: e.message }); }
-    finally { setUploading(false); }
-  }
-
-  async function saveQr() {
-    setSavingQr(true);
-    try { await apiRequest('/api/admin/settings', 'PATCH', qr); toast({ title: 'Payment details saved' }); }
-    catch (e: any) { toast({ variant: 'destructive', title: 'Could not save', description: e.message }); }
-    finally { setSavingQr(false); }
   }
 
   async function loadMore() { setMore(true); try { await load(page + 1, true); } catch (e: any) { toast({ variant: 'destructive', title: 'Could not load more', description: e.message }); } finally { setMore(false); } }
@@ -89,15 +68,16 @@ export default function AdminPaymentsPage() {
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><QrCode className="h-5 w-5 text-primary" />Company payment QR</CardTitle></CardHeader>
         <CardContent className="grid gap-5 md:grid-cols-[200px_1fr]">
-          <div className="space-y-2">
-            <img src={qr.paymentQrUrl || COMPANY_PAYMENT.qrImage} alt="Payment QR" className="h-48 w-48 rounded-lg border bg-white object-contain p-1" />
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}{uploading ? 'Uploading…' : 'Replace QR image'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(e) => uploadQr(e.target.files?.[0])} /></label>
+          <div>
+            {qrUrl ? <img src={qrUrl} alt="Company payment QR" className="h-48 w-48 rounded-lg border bg-white object-contain p-1" /> : <div className="grid h-48 w-48 place-items-center rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground">{qrFailed ? 'QR temporarily unavailable.' : <Loader2 className="h-5 w-5 animate-spin" />}</div>}
           </div>
-          <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">Members see the brochure QR and bank details by default. Fill these only to override the QR, UPI ID or payee name.</p>
-            <div className="space-y-1.5"><Label>Payee name</Label><Input value={qr.payeeName} onChange={(e) => setQr({ ...qr, payeeName: e.target.value })} placeholder={COMPANY_PAYMENT.payeeName} /></div>
-            <div className="space-y-1.5"><Label>UPI ID</Label><Input value={qr.upiId} onChange={(e) => setQr({ ...qr, upiId: e.target.value })} placeholder={COMPANY_PAYMENT.upiId} /></div>
-            <Button onClick={saveQr} disabled={savingQr}>{savingQr ? 'Saving…' : 'Save payment details'}</Button>
+          <div className="space-y-2 text-sm">
+            <p className="text-xs text-muted-foreground">This is what members see when they pay. The QR and payment details are fixed and can only be changed by the developer.</p>
+            {company ? (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                {([['Account name', company.payeeName], ['UPI ID', company.upiId], ['Bank', company.bank.bankName], ['Branch', company.bank.branch], ['Account number', company.bank.accountNumber], ['Account type', company.bank.accountType], ['IFSC', company.bank.ifsc], ['MICR', company.bank.micr]] as const).map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-all font-medium">{v || '—'}</dd></div>))}
+              </dl>
+            ) : <Loader2 className="h-4 w-4 animate-spin" />}
           </div>
         </CardContent>
       </Card>

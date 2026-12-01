@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
 import { GenealogyTree } from '@/components/network/GenealogyTree';
+import { NetworkPageSkeleton } from '@/components/network/TreeSkeleton';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Search, Info } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,7 @@ export default function NetworkPage() {
   const meRef = useMemoFirebase(() => (db && user?.uid ? doc(db, 'distributors', user.uid) : null), [db, user?.uid]);
   const { data: me } = useDoc(meRef);
 
-  if (!user) return null;
+  if (!user) return <NetworkPageSkeleton />;
   if (user.role === 'admin' || user.email === 'sriyanshgupta24@gmail.com') return <AdminTreesPage />;
 
   return (

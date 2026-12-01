@@ -1,14 +1,23 @@
-/** Company payment details printed on page 36 of the business-plan brochure. The Super Admin can override the QR, UPI ID and payee in Payment Verification. */
-export const COMPANY_PAYMENT = {
-  payeeName: 'SHRI JAYA AYUR NEURO PVT LTD',
-  upiId: 'SBIBHIM.INSTANT58513160373446179@sbipay',
-  qrImage: '/assets/payment-qr.png',
-  bank: {
-    bankName: 'State Bank of India',
-    branch: 'Indira Gandhi Nagar, Jaipur',
-    accountNumber: '45607419532',
-    accountType: 'Current account',
-    ifsc: 'SBIN0061317',
-    micr: '302002083',
-  },
-} as const;
+// Server-only. The company's payment details come from environment variables (set them in .env locally and in the host's
+// environment settings), so they can be changed without touching the code. The QR image itself is stored encrypted (see /api/payment-qr).
+export type CompanyPayment = {
+  payeeName: string;
+  upiId: string;
+  bank: { bankName: string; branch: string; accountNumber: string; accountType: string; ifsc: string; micr: string };
+};
+
+export function getCompanyPayment(): CompanyPayment {
+  const env = (key: string) => (process.env[key] || '').trim();
+  return {
+    payeeName: env('PAYMENT_PAYEE_NAME'),
+    upiId: env('PAYMENT_UPI_ID'),
+    bank: {
+      bankName: env('PAYMENT_BANK_NAME'),
+      branch: env('PAYMENT_BANK_BRANCH'),
+      accountNumber: env('PAYMENT_ACCOUNT_NUMBER'),
+      accountType: env('PAYMENT_ACCOUNT_TYPE'),
+      ifsc: env('PAYMENT_IFSC'),
+      micr: env('PAYMENT_MICR'),
+    },
+  };
+}
