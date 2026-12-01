@@ -24,7 +24,7 @@ export function KycStepper({ step, done, onGo }: { step: number; done: boolean[]
                 aria-current={current ? 'step' : undefined}
                 className={cn('group flex items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2', clickable ? 'cursor-pointer' : 'cursor-default')}
               >
-                <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 text-sm font-bold transition-colors duration-200', complete ? 'border-primary bg-primary text-primary-foreground' : current ? 'border-primary bg-background text-primary' : 'border-muted bg-background text-muted-foreground')}>
+                <span className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 text-sm font-bold transition-colors duration-200', complete ? 'border-primary bg-primary text-primary-foreground' : current ? 'border-primary bg-background text-primary' : 'border-muted bg-background text-muted-foreground')}>
                   {complete ? <Check className="h-4 w-4" aria-hidden /> : i + 1}
                 </span>
                 <span className={cn('hidden text-sm font-semibold md:inline', current ? 'text-foreground' : 'text-muted-foreground')}>{label}</span>

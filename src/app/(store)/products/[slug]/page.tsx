@@ -154,7 +154,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
             <hr className="my-4" />
 
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 break-words text-sm sm:gap-x-6">
               {product.packSize && (<><dt className="font-semibold">Pack size</dt><dd>{product.packSize}</dd></>)}
               <dt className="font-semibold">Category</dt><dd>{product.category}</dd>
               {product.classification && (<><dt className="font-semibold">Type</dt><dd>{product.classification}</dd></>)}
@@ -283,7 +283,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <H2 id="info">Product information</H2>
             <dl className="mt-5 divide-y rounded-lg border text-sm">
               {info.map(([k, v]) => (
-                <div key={k} className="grid grid-cols-[130px_1fr] gap-4 px-4 py-2.5 sm:grid-cols-[170px_1fr]">
+                <div key={k} className="grid grid-cols-[110px_1fr] gap-3 break-words px-4 py-2.5 sm:grid-cols-[170px_1fr] sm:gap-4">
                   <dt className="bg-transparent font-medium text-muted-foreground">{k}</dt><dd>{v}</dd>
                 </div>
               ))}

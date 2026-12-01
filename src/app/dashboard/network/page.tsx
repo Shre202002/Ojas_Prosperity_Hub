@@ -22,10 +22,10 @@ export default function NetworkPage() {
   if (user.role === 'admin' || user.email === 'sriyanshgupta24@gmail.com') return <AdminTreesPage />;
 
   return (
-    <div className="space-y-8 py-8">
+    <div className="space-y-5 py-2 sm:space-y-8 sm:py-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
-          <h1 className="text-4xl font-headline font-bold">My Network</h1>
+          <h1 className="text-2xl font-headline font-bold sm:text-4xl">My Network</h1>
           <p className="text-muted-foreground max-w-lg">
             Track your binary placement and team on each leg.
           </p>
@@ -42,7 +42,7 @@ export default function NetworkPage() {
         </div>
       </div>
 
-      <div className="bg-card px-6 py-3 rounded-2xl border flex items-center gap-3 text-sm font-medium text-muted-foreground shadow-sm w-fit">
+      <div className="bg-card px-4 py-3 sm:px-6 rounded-2xl border flex items-center gap-3 text-sm font-medium text-muted-foreground shadow-sm w-full sm:w-fit">
         <Info className="w-4 h-4 text-primary" />
         <span>Node expansion is restricted to your own downline.{isActivated(me) ? ' Click an open slot to add a member.' : ''}</span>
       </div>

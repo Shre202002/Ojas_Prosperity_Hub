@@ -80,18 +80,18 @@ export default function AdminTreesPage() {
       </div>
 
       <Tabs defaultValue="admin" className="space-y-8">
-        <TabsList className="bg-card p-1 rounded-2xl shadow-sm h-14 border">
-          <TabsTrigger value="admin" className="px-10 h-full rounded-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold transition-all">
+        <TabsList className="bg-card p-1 rounded-2xl shadow-sm h-14 border grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
+          <TabsTrigger value="admin" className="px-3 sm:px-10 h-full rounded-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold transition-all">
             <Users className="w-4 h-4 mr-2" /> Admin Tree
           </TabsTrigger>
-          <TabsTrigger value="global" className="px-10 h-full rounded-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold transition-all">
+          <TabsTrigger value="global" className="px-3 sm:px-10 h-full rounded-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold transition-all">
             <Network className="w-4 h-4 mr-2" /> Global Tree
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="admin" className="animate-in fade-in duration-500">
           <Card className="border-none shadow-xl bg-card/50 backdrop-blur-md overflow-hidden rounded-2xl">
-            <CardHeader className="border-b bg-card p-8">
+            <CardHeader className="border-b bg-card p-4 sm:p-8">
               <CardTitle className="font-headline text-3xl font-bold">Admin Tree</CardTitle>
               <CardDescription>All users on the Admin's left and right legs. Click an open slot to add a member there, or copy a member's join link to place a new member below them on the same side.</CardDescription>
             </CardHeader>
@@ -103,7 +103,7 @@ export default function AdminTreesPage() {
 
         <TabsContent value="global" className="animate-in fade-in duration-500">
           <Card className="border-none shadow-xl bg-card/50 backdrop-blur-md overflow-hidden rounded-2xl">
-            <CardHeader className="border-b bg-card p-8">
+            <CardHeader className="border-b bg-card p-4 sm:p-8">
               <CardTitle className="font-headline text-3xl font-bold">Global Tree</CardTitle>
               <CardDescription>All registered users, including the Admin and independent roots.</CardDescription>
             </CardHeader>

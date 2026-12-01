@@ -47,7 +47,7 @@ export function AddToCartButton({ product, variant = 'card' }: Props) {
       <div className="flex flex-col gap-3">
         <label className="flex items-center gap-3 text-sm">
           <span className="font-medium">Quantity</span>
-          <select value={qty} onChange={(e) => setQty(Number(e.target.value))} className="h-10 rounded-md border bg-secondary px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <select value={qty} onChange={(e) => setQty(Number(e.target.value))} className="h-10 rounded-md border bg-secondary px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {Array.from({ length: max }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
@@ -67,7 +67,7 @@ export function AddToCartButton({ product, variant = 'card' }: Props) {
         <span className="w-10 text-center font-medium tabular-nums" aria-live="polite">{qty}</span>
         <Button type="button" variant="ghost" size="icon" className="h-12 w-12" onClick={() => setQty((q) => Math.min(product.maxOrderQty ? Math.min(product.maxOrderQty, MAX_QTY) : MAX_QTY, q + 1))} aria-label="Increase quantity"><Plus className="w-4 h-4" /></Button>
       </div>
-      <Button onClick={handleAdd} disabled={overPlan} className="h-12 px-8 gap-2 font-semibold">
+      <Button onClick={handleAdd} disabled={overPlan} className="h-12 w-full gap-2 px-8 font-semibold sm:w-auto">
         {added ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
         {added ? 'Added to cart' : 'Add to cart'}
       </Button>

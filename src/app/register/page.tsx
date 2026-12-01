@@ -203,13 +203,15 @@ function RegisterPageContent() {
                   type="button"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(value => !value)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center text-muted-foreground hover:text-foreground"
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
               <p className="text-xs text-muted-foreground">At least 6 characters.</p>
             </div>
+
+            <p className="text-center text-sm text-muted-foreground">Already have an account? <a href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</a></p>
 
             <div className="flex gap-4">
               <Button variant="ghost" onClick={() => router.push('/join')} className="h-12 px-6" disabled={loading}>Back</Button>

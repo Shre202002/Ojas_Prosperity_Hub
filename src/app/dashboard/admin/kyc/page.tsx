@@ -74,7 +74,7 @@ export default function AdminKYCReviewHub() {
   return (
     <div className="space-y-8 py-8">
       <div className="vx-banner flex flex-col justify-between gap-4 p-6 sm:p-8 md:flex-row">
-        <div><h1 className="text-4xl font-headline font-bold">Global KYC Review Hub</h1><p className="relative z-10">Review every paid non-admin member, including members with no submission.</p></div>
+        <div><h1 className="text-2xl sm:text-4xl font-headline font-bold">Global KYC Review Hub</h1><p className="relative z-10">Review every paid non-admin member, including members with no submission.</p></div>
         <div className="relative md:w-80"><Search className="absolute left-3 top-3 w-4 h-4 text-white/70" /><Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search members..." className="pl-10 text-white placeholder:text-white/65 border-white/25 bg-white/10" /></div>
       </div>
       {loading ? <Loader2 className="w-10 h-10 animate-spin mx-auto text-primary" /> : (
@@ -83,8 +83,8 @@ export default function AdminKYCReviewHub() {
             const status = row.submission?.status || row.distributor.kycStatus || 'not submitted';
             const pending = status === 'pending' || status === 'not submitted';
             return <Card key={row.distributor.uid} className={`shadow-lg transition-all ${pending ? 'border-2 border-amber-300 shadow-amber-100' : 'border-muted'}`}>
-              <CardHeader className="flex flex-row items-center justify-between gap-4">
-                <div><CardTitle>{row.user?.name || row.distributor.name}</CardTitle><p className="text-sm text-muted-foreground">{row.user?.email} · {row.distributor.uid.slice(0, 10)}</p>{row.distributor.addedBy && <Badge className="mt-1 bg-indigo-600">Added by {row.distributor.addedByRole === 'member' ? 'Member' : 'Admin'} · self-verified, review &amp; reject or delete if wrong</Badge>}</div>
+              <CardHeader className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
+                <div><CardTitle>{row.user?.name || row.distributor.name}</CardTitle><p className="text-sm text-muted-foreground"><span className="break-all">{row.user?.email}</span> · {row.distributor.uid.slice(0, 10)}</p>{row.distributor.addedBy && <Badge className="mt-1 bg-indigo-600">Added by {row.distributor.addedByRole === 'member' ? 'Member' : 'Admin'} · self-verified, review &amp; reject or delete if wrong</Badge>}</div>
                 <Badge className={status === 'verified' ? 'bg-emerald-600' : status === 'rejected' ? 'bg-red-600' : 'bg-amber-500'}>{status}</Badge>
               </CardHeader>
               <CardContent className="space-y-5">

@@ -112,7 +112,7 @@ export default async function HomePage() {
             {stats.map((s) => (
               <div key={s.label}>
                 <dt className="sr-only">{s.label}</dt>
-                <dd className="text-4xl font-semibold sm:text-5xl">{s.value}</dd>
+                <dd className="text-3xl font-semibold sm:text-5xl">{s.value}</dd>
                 <p aria-hidden className="mt-2 text-sm text-primary-foreground/80">{s.label}</p>
               </div>
             ))}

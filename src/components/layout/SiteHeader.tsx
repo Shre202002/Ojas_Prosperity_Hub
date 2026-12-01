@@ -34,7 +34,7 @@ function SearchForm({ className, id }: { className?: string; id: string }) {
 export function SiteHeader() {
   return (
     <>
-      <div className="bg-foreground px-3 py-1.5 text-center text-xs text-background sm:px-4 sm:py-2 sm:text-sm">
+      <div className="bg-foreground px-3 py-1.5 text-center text-[11px] leading-snug text-background sm:px-4 sm:py-2 sm:text-sm">
         Order online and our team confirms your order{SITE.phone || SITE.whatsapp ? ' by phone or WhatsApp' : ''} before anything ships.
       </div>
 
@@ -63,7 +63,7 @@ export function SiteHeader() {
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu"><Menu className="w-6 h-6" /></Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-[320px]">
+              <SheetContent side="right" className="w-[85vw] max-w-[320px]">
                 <SheetHeader className="sr-only">
                   <SheetTitle>Menu</SheetTitle>
                   <SheetDescription>Site pages.</SheetDescription>

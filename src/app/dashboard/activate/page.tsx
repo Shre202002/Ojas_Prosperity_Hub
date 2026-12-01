@@ -41,7 +41,7 @@ function CopyRow({ label, value, mono }: { label: string; value: string; mono?: 
   return (
     <div className="flex items-center justify-between gap-2 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className="flex min-w-0 items-center gap-2"><b className={`truncate ${mono ? 'font-mono' : ''}`}>{value}</b><button type="button" onClick={copy} className="shrink-0 rounded border px-2 py-0.5 text-[11px] font-semibold">{done ? 'Copied' : 'Copy'}</button></span>
+      <span className="flex min-w-0 items-center gap-2"><b className={`break-all text-right ${mono ? 'font-mono' : ''}`}>{value}</b><button type="button" onClick={copy} className="h-9 shrink-0 rounded border px-3 text-[11px] font-semibold">{done ? 'Copied' : 'Copy'}</button></span>
     </div>
   );
 }
@@ -122,9 +122,9 @@ function ActivateContent() {
   const submittedAt = pay?.submittedAt ? new Date(pay.submittedAt).toLocaleString('en-IN') : '';
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 py-8">
+    <div className="mx-auto max-w-2xl space-y-5 py-2 sm:py-8">
       <div>
-        <h1 className="text-3xl font-headline font-bold">{forMember ? `Activate ${distributor.name}` : 'Activate your account'}</h1>
+        <h1 className="text-2xl font-headline font-bold sm:text-3xl">{forMember ? `Activate ${distributor.name}` : 'Activate your account'}</h1>
         <p className="mt-1 text-sm text-muted-foreground">Enter the phone number, pay for a plan by QR and upload the documents. Payments are verified by our team within 12-24 hours; you can upload documents while you wait.</p>
       </div>
 

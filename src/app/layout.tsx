@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   twitter: { card: 'summary', title: BRAND.name, description: BRAND.description, images: [BRAND.logo] },
 };
 
-export const viewport: Viewport = { themeColor: '#21c45d' };
+export const viewport: Viewport = { themeColor: '#21c45d', width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({
   children,

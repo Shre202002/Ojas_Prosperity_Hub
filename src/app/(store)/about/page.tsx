@@ -24,7 +24,7 @@ export default function AboutPage() {
 
       <Container className="grid gap-12 py-16 lg:grid-cols-[1fr_1.2fr] lg:gap-20">
         <div>
-          <p lang="sa" className="font-deva text-5xl font-semibold leading-snug text-accent sm:text-6xl">{BRAND.tagline}</p>
+          <p lang="sa" className="font-deva text-4xl font-semibold leading-snug text-accent sm:text-6xl">{BRAND.tagline}</p>
           <p className="mt-3 font-headline text-2xl italic text-primary/80">{BRAND.taglineEn}</p>
         </div>
         <div className="max-w-2xl space-y-5 text-lg leading-[1.8] text-foreground/85">

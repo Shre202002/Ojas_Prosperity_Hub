@@ -248,7 +248,7 @@ export function ProductForm({ initialData, onSuccess }: ProductFormProps) {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">SKU / Code</Label>
               <Input 
@@ -272,7 +272,7 @@ export function ProductForm({ initialData, onSuccess }: ProductFormProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
              <div className="space-y-2">
               <Label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Price (₹)</Label>
               <Input 
@@ -309,7 +309,7 @@ export function ProductForm({ initialData, onSuccess }: ProductFormProps) {
 
           <div className="space-y-6 border-t pt-6">
             <p className="text-sm text-muted-foreground">Shown on the public website. All optional.</p>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Max qty per order</Label>
                 <Input type="number" min={1} value={formData.maxOrderQty} onChange={e => setFormData({...formData, maxOrderQty: e.target.value})} placeholder="No limit" className="h-12 rounded-xl font-mono-data" />

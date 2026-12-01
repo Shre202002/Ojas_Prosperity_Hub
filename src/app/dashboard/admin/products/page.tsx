@@ -108,7 +108,7 @@ export default function AdminProductsPage() {
     <div className="space-y-8 py-8 animate-in fade-in duration-700">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
-          <h1 className="text-4xl font-headline font-bold text-foreground">Product Catalog</h1>
+          <h1 className="text-2xl sm:text-4xl font-headline font-bold text-foreground">Product Catalog</h1>
           <p className="text-muted-foreground font-medium flex items-center gap-2">
             <Package className="w-4 h-4 text-primary" />
             Manage inventory, categories, and BV values for the platform.

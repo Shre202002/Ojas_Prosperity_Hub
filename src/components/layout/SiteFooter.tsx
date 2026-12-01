@@ -39,7 +39,7 @@ export async function SiteFooter() {
           <p className="max-w-sm text-sm leading-relaxed text-background/80">
             Ayurvedic and neuro-wellness formulations from {BRAND.legalName}, made in a GMP certified facility in Jaipur.
           </p>
-          <ul className="space-y-3 text-sm">
+          <ul className="space-y-1 text-sm [&_a]:inline-block [&_a]:py-1.5">
             <li className="flex gap-3"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-chart-1" />{address}</li>
             {SITE.phone && <li className="flex gap-3"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-chart-1" /><a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="hover:text-white">{SITE.phone}</a></li>}
             {SITE.email && <li className="flex gap-3"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-chart-1" /><a href={`mailto:${SITE.email}`} className="hover:text-white">{SITE.email}</a></li>}
@@ -55,7 +55,7 @@ export async function SiteFooter() {
 
         <nav aria-label="Shop" className="space-y-4">
           <h2 className="text-lg font-semibold text-white">Shop</h2>
-          <ul className="space-y-3 text-sm">
+          <ul className="space-y-1 text-sm [&_a]:inline-block [&_a]:py-1.5">
             <li><Link href="/shop" className="hover:text-white">All products</Link></li>
             {categories.map((c) => (
               <li key={c.name}><Link href={`/shop?category=${encodeURIComponent(c.name)}`} className="hover:text-white">{c.name}</Link></li>
@@ -66,14 +66,14 @@ export async function SiteFooter() {
 
         <nav aria-label="Useful links" className="space-y-4">
           <h2 className="text-lg font-semibold text-white">Useful links</h2>
-          <ul className="space-y-3 text-sm">
+          <ul className="space-y-1 text-sm [&_a]:inline-block [&_a]:py-1.5">
             {links.map((l) => <li key={l.href}><Link href={l.href} className="hover:text-white">{l.name}</Link></li>)}
           </ul>
         </nav>
 
         <nav aria-label="Policies" className="space-y-4">
           <h2 className="text-lg font-semibold text-white">Policies</h2>
-          <ul className="space-y-3 text-sm">
+          <ul className="space-y-1 text-sm [&_a]:inline-block [&_a]:py-1.5">
             {policies.map((l) => <li key={l.href}><Link href={l.href} className="hover:text-white">{l.name}</Link></li>)}
           </ul>
         </nav>

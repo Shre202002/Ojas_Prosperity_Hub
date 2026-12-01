@@ -103,7 +103,7 @@ export function CameraCapture({ open, facing, label, onCapture, onClose, onUseFi
           <DialogDescription>{selfie ? 'Face the light and look straight at the camera.' : 'Fit the whole document inside the frame and hold steady.'}</DialogDescription>
         </DialogHeader>
 
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-black">
+        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-black sm:aspect-[4/3]">
           <video ref={videoRef} muted playsInline className={`h-full w-full object-cover ${selfie ? '[transform:scaleX(-1)]' : ''} ${mode === 'live' ? '' : 'invisible'}`} />
           {mode === 'captured' && still && /* eslint-disable-next-line @next/next/no-img-element */ <img src={still.url} alt="Captured photo" className="absolute inset-0 h-full w-full object-cover" />}
           {mode === 'live' && (selfie

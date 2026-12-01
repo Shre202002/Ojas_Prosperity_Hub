@@ -106,7 +106,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [adminUser]);
 
   if (loading) return (
-    <div className="flex h-screen w-screen items-center justify-center bg-background"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
+    <div className="flex min-h-dvh w-full items-center justify-center bg-background"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
   );
   if (!user) return null;
 
@@ -122,8 +122,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="vx" data-theme={dark ? 'dark' : 'light'}>
-      <div className="mx-auto max-w-[1560px] p-2 sm:p-4">
-        <div className="rounded-[28px] p-3 sm:rounded-[32px] sm:p-5" style={{ background: 'var(--vx-shell)' }}>
+      <div className="mx-auto max-w-[1560px] p-1.5 sm:p-4">
+        <div className="rounded-[24px] p-2.5 sm:rounded-[32px] sm:p-5" style={{ background: 'var(--vx-shell)' }}>
           <motion.header data-vx-motion initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-center gap-2 sm:gap-3">
             <div className="vx-pill flex items-center p-1.5"><BrandLogo href="/dashboard" size={36} showName={false} /></div>
 
@@ -142,7 +142,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className={`ml-auto flex items-center gap-2 sm:gap-3 ${isAdmin ? '' : 'md:ml-0'}`}>
               <div className="vx-pill flex items-center gap-0.5 p-1">
                 {[{ d: false, I: Sun, l: 'Light mode' }, { d: true, I: Moon, l: 'Dark mode' }].map(({ d, I, l }) => (
-                  <button key={l} aria-label={l} aria-pressed={dark === d} onClick={() => setTheme(d)} className="grid h-8 w-8 place-items-center rounded-full sm:h-9 sm:w-9" style={dark === d ? { background: 'var(--vx-soft)' } : undefined}><I className="h-4 w-4" /></button>
+                  <button key={l} aria-label={l} aria-pressed={dark === d} onClick={() => setTheme(d)} className="grid h-9 w-9 place-items-center rounded-full" style={dark === d ? { background: 'var(--vx-soft)' } : undefined}><I className="h-4 w-4" /></button>
                 ))}
               </div>
               <DropdownMenu>
@@ -205,7 +205,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             <main className="min-w-0 flex-1 pb-4">
               {distributor && !isAdmin && !isActivated(distributor) && pathname !== '/dashboard/activate' && pathname !== '/dashboard/kyc' && (
-                <Link href="/dashboard/activate" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"><span>Your account is not activated yet. Add your phone number, pay for a plan by QR (verified within 12-24 hours) and upload your documents to unlock your referral links.</span><span className="font-bold underline underline-offset-4">Activate now</span></Link>
+                <Link href="/dashboard/activate" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"><span className="sm:hidden">Activate your account to unlock your referral links.</span><span className="hidden sm:inline">Your account is not activated yet. Add your phone number, pay for a plan by QR (verified within 12-24 hours) and upload your documents to unlock your referral links.</span><span className="font-bold underline underline-offset-4">Activate now</span></Link>
               )}
               {isHome ? children : <div className="vx-panel p-3 sm:p-5 lg:p-6">{children}</div>}
             </main>

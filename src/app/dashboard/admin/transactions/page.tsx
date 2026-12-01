@@ -93,14 +93,14 @@ export default function AdminTransactionsPage() {
     <div className="space-y-8 py-8 animate-in fade-in duration-700">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
-          <h1 className="text-4xl font-headline font-bold text-foreground">Financial Ledger</h1>
+          <h1 className="text-2xl sm:text-4xl font-headline font-bold text-foreground">Financial Ledger</h1>
           <p className="text-muted-foreground font-medium flex items-center gap-2">
             <History className="w-4 h-4 text-primary" />
             Full platform transaction history and reconciliation.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button variant="outline" className="rounded-xl font-bold h-11" onClick={exportToCSV}>
             <Download className="w-4 h-4 mr-2" /> Export CSV
           </Button>
@@ -110,7 +110,7 @@ export default function AdminTransactionsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
         <Card className="border-none shadow-md bg-card">
           <CardContent className="p-6">
             <div className="space-y-1">
@@ -132,18 +132,18 @@ export default function AdminTransactionsPage() {
       </div>
 
       <Card className="border-none shadow-xl bg-card overflow-hidden rounded-2xl">
-        <CardHeader className="bg-muted border-b pb-6 p-8">
+        <CardHeader className="bg-muted border-b pb-4 p-4 sm:pb-6 sm:p-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="relative w-full md:w-96">
               <Search className="absolute left-4 top-3.5 w-4 h-4 text-muted-foreground" />
               <Input 
                 placeholder="Search by ID, User, or Payment ID..." 
-                className="pl-12 h-14 rounded-2xl border-border font-medium"
+                className="pl-12 h-11 sm:h-14 rounded-2xl border-border font-medium"
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
               />
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
                <div className="flex items-center gap-2 bg-card px-4 py-2 rounded-xl border">
                  <Filter className="w-4 h-4 text-muted-foreground" />
                  <select 

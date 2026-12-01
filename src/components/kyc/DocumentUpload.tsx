@@ -51,8 +51,8 @@ export function DocumentUpload({ title, variant = 'document', file, onFile }: Pr
             <p className="truncate text-sm font-semibold">{file.name}</p>
             <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB · uploaded to this device</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-semibold hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><RefreshCw className="h-3.5 w-3.5" aria-hidden />Replace</button>
-              <button type="button" onClick={() => { onFile(null); setError(''); }} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Trash2 className="h-3.5 w-3.5" aria-hidden />Remove</button>
+              <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-10 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-semibold hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><RefreshCw className="h-3.5 w-3.5" aria-hidden />Replace</button>
+              <button type="button" onClick={() => { onFile(null); setError(''); }} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Trash2 className="h-3.5 w-3.5" aria-hidden />Remove</button>
             </div>
           </div>
         </div>

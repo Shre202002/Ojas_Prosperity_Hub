@@ -80,7 +80,7 @@ export function PlanPickerDialog({ plan, open, onOpenChange, onConfirm, busy }: 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[92vh] max-w-5xl flex-col gap-3 overflow-hidden">
+      <DialogContent className="flex max-h-[92dvh] max-w-5xl flex-col gap-3 overflow-hidden">
         <DialogHeader>
           <DialogTitle>{plan.name}: choose products worth {plan.bv} BV</DialogTitle>
           <DialogDescription>Plan price {formatPrice(plan.price)}. Products that would take you over {plan.bv} BV are disabled.</DialogDescription>
@@ -100,16 +100,16 @@ export function PlanPickerDialog({ plan, open, onOpenChange, onConfirm, busy }: 
                 {items.map((i) => (
                   <li key={i.id} className="flex items-center gap-2 rounded-lg border bg-background py-1 pl-1 pr-1.5 shadow-sm">
                     <span className="relative block h-9 w-9 shrink-0 overflow-hidden rounded bg-white"><ProductImage src={i.image} alt="" sizes="36px" className="object-contain" /></span>
-                    <span className="max-w-[9rem] sm:max-w-[13rem]">
+                    <span className="max-w-[7rem] sm:max-w-[13rem]">
                       <span className="block truncate text-xs font-medium">{i.name}</span>
                       <span className="block text-[11px] tabular-nums text-muted-foreground">{i.qty} × {i.bv} = {i.qty * i.bv} BV</span>
                     </span>
                     <span className="inline-flex items-center rounded-md border">
-                      <button type="button" aria-label={`Decrease ${i.name}`} onClick={() => (i.qty > 1 ? setQty(i.id, i.qty - 1) : remove(i.id))} className="p-1 hover:bg-secondary"><Minus className="h-3 w-3" /></button>
+                      <button type="button" aria-label={`Decrease ${i.name}`} onClick={() => (i.qty > 1 ? setQty(i.id, i.qty - 1) : remove(i.id))} className="p-2 hover:bg-secondary sm:p-1"><Minus className="h-3 w-3" /></button>
                       <span className="w-5 text-center text-xs tabular-nums">{i.qty}</span>
-                      <button type="button" aria-label={`Increase ${i.name}`} disabled={!!plan && left < i.bv} onClick={() => setQty(i.id, i.qty + 1)} className="p-1 hover:bg-secondary disabled:opacity-30"><Plus className="h-3 w-3" /></button>
+                      <button type="button" aria-label={`Increase ${i.name}`} disabled={!!plan && left < i.bv} onClick={() => setQty(i.id, i.qty + 1)} className="p-2 hover:bg-secondary disabled:opacity-30 sm:p-1"><Plus className="h-3 w-3" /></button>
                     </span>
-                    <button type="button" aria-label={`Remove ${i.name}`} onClick={() => remove(i.id)} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><X className="h-3.5 w-3.5" /></button>
+                    <button type="button" aria-label={`Remove ${i.name}`} onClick={() => remove(i.id)} className="rounded p-2 text-muted-foreground sm:p-1 hover:bg-destructive/10 hover:text-destructive"><X className="h-3.5 w-3.5" /></button>
                   </li>
                 ))}
               </ul>

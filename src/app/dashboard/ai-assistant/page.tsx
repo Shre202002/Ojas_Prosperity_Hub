@@ -61,17 +61,17 @@ export default function AIAssistantPage() {
           <Sparkles className="w-8 h-8" />
         </div>
         <div>
-          <h1 className="text-3xl font-headline font-bold text-primary">SJAPL AI Assistant</h1>
+          <h1 className="text-2xl font-headline font-bold text-primary sm:text-3xl">SJAPL AI Assistant</h1>
           <p className="text-muted-foreground">Personalized Ayurvedic advice and business growth strategies powered by AI.</p>
         </div>
       </div>
 
       <Tabs defaultValue="health" className="space-y-6">
-        <TabsList className="bg-card border p-1 rounded-2xl shadow-sm h-14">
-          <TabsTrigger value="health" className="rounded-xl px-8 h-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg font-bold">
+        <TabsList className="bg-card border p-1 rounded-2xl shadow-sm h-14 grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
+          <TabsTrigger value="health" className="rounded-xl px-3 text-xs sm:text-sm sm:px-8 h-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg font-bold">
             <HeartPulse className="w-4 h-4 mr-2" /> Ayurvedic Protocols
           </TabsTrigger>
-          <TabsTrigger value="business" className="rounded-xl px-8 h-full data-[state=active]:bg-secondary data-[state=active]:text-secondary-foreground data-[state=active]:shadow-lg font-bold">
+          <TabsTrigger value="business" className="rounded-xl px-3 text-xs sm:text-sm sm:px-8 h-full data-[state=active]:bg-secondary data-[state=active]:text-secondary-foreground data-[state=active]:shadow-lg font-bold">
             <TrendingUp className="w-4 h-4 mr-2" /> Growth Strategy
           </TabsTrigger>
         </TabsList>
@@ -116,7 +116,7 @@ export default function AIAssistantPage() {
 
             <div className="space-y-6">
               {!healthResult && !loading && (
-                <div className="h-full flex flex-col items-center justify-center text-center p-12 bg-card rounded-2xl border-2 border-dashed opacity-50">
+                <div className="h-full flex flex-col items-center justify-center text-center p-6 sm:p-12 bg-card rounded-2xl border-2 border-dashed opacity-50">
                   <Leaf className="w-16 h-16 text-primary/20 mb-4" />
                   <p className="text-muted-foreground italic font-medium">Your personalized Ayurvedic protocol will appear here.</p>
                 </div>
@@ -124,7 +124,7 @@ export default function AIAssistantPage() {
 
               {loading && (
                 <Card className="border-none shadow-xl bg-primary/5 animate-pulse">
-                  <CardContent className="p-12 text-center space-y-4">
+                  <CardContent className="p-6 sm:p-12 text-center space-y-4">
                     <Loader2 className="w-12 h-12 mx-auto animate-spin text-primary" />
                     <p className="font-bold text-primary">AI is analyzing traditional texts...</p>
                   </CardContent>
@@ -138,7 +138,7 @@ export default function AIAssistantPage() {
                       <ShieldCheck className="w-5 h-5" /> Your Personalized Protocol
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="p-8 space-y-6">
+                  <CardContent className="p-4 sm:p-8 space-y-6">
                     <div className="space-y-3">
                       <h4 className="font-headline font-bold text-lg flex items-center gap-2">Recommended Products</h4>
                       <div className="grid gap-3">
@@ -178,12 +178,12 @@ export default function AIAssistantPage() {
           <div className="max-w-4xl mx-auto space-y-8">
              <Card className="border-none shadow-xl bg-secondary text-secondary-foreground relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl"></div>
-                <CardContent className="p-8 space-y-6 relative">
+                <CardContent className="p-5 sm:p-8 space-y-6 relative">
                   <div className="space-y-2">
-                    <h2 className="text-3xl font-headline font-bold">Level Up Your Business</h2>
+                    <h2 className="text-2xl font-headline font-bold sm:text-3xl">Level Up Your Business</h2>
                     <p className="opacity-80 text-lg">Our AI analyzes your performance to provide a custom growth path.</p>
                   </div>
-                  <Button onClick={handleBusinessSubmit} variant="outline" className="h-14 px-8 font-bold border-white/20 bg-white/10 hover:bg-white/20 text-white" disabled={loading}>
+                  <Button onClick={handleBusinessSubmit} variant="outline" className="h-14 w-full px-8 font-bold border-white/20 bg-white/10 hover:bg-white/20 text-white sm:w-auto" disabled={loading}>
                     {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Generate Growth Strategy"}
                   </Button>
                 </CardContent>
@@ -231,12 +231,12 @@ export default function AIAssistantPage() {
                  </Card>
 
                  <Card className="md:col-span-2 border-none shadow-xl bg-primary text-primary-foreground">
-                   <CardContent className="p-8 flex items-center justify-between gap-8">
+                   <CardContent className="p-5 sm:p-8 flex flex-col items-start sm:flex-row sm:items-center justify-between gap-4 sm:gap-8">
                      <div className="space-y-2">
                         <div className="text-xs font-bold uppercase tracking-widest opacity-60">Immediate Next Step</div>
                         <div className="text-xl font-headline font-bold">{businessResult.nextSteps}</div>
                      </div>
-                     <Button variant="secondary" className="h-12 font-bold px-6 shadow-xl">Get Started</Button>
+                     <Button variant="secondary" className="h-12 w-full font-bold px-6 shadow-xl sm:w-auto">Get Started</Button>
                    </CardContent>
                  </Card>
                </div>

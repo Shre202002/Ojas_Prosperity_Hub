@@ -139,7 +139,7 @@ export default function KYCPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 py-6 pb-28 md:py-8 md:pb-8">
+    <div className="mx-auto max-w-5xl space-y-6 py-4 pb-[calc(7rem+env(safe-area-inset-bottom))] md:py-8 md:pb-8">
       <header className="space-y-2">
         <h1 className="font-headline text-3xl font-bold text-primary md:text-4xl">Identity Verification</h1>
         <p className="text-muted-foreground">Verify once to unlock withdrawals and referrals.</p>

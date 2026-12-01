@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
 export function PageHero({ title, intro, children }: { title: string; intro?: string; children?: ReactNode }) {
   return (
     <header className="border-b bg-ivory-wash">
-      <div className="mx-auto max-w-7xl px-4 pb-10 pt-12 sm:px-6 sm:pb-14 sm:pt-16">
-        <h1 className="max-w-3xl font-headline text-5xl font-semibold leading-[1.02] text-primary sm:text-6xl">{title}</h1>
+      <div className="mx-auto max-w-7xl px-4 pb-8 pt-8 sm:px-6 sm:pb-14 sm:pt-16">
+        <h1 className="max-w-3xl break-words font-headline text-4xl font-semibold leading-[1.05] text-primary sm:text-6xl">{title}</h1>
         {intro && <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">{intro}</p>}
         {children}
       </div>

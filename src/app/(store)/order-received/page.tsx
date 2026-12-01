@@ -12,7 +12,7 @@ export default async function OrderReceivedPage({ searchParams }: { searchParams
 
   return (
     <Container narrow className="py-20">
-      <h1 className="font-headline text-5xl font-semibold leading-tight text-primary sm:text-6xl">We have your order.</h1>
+      <h1 className="font-headline text-4xl font-semibold leading-tight text-primary sm:text-6xl">We have your order.</h1>
       {ref && (
         <p className="mt-5 text-lg">Your reference is <strong className="font-mono-data text-primary">{ref}</strong>. Keep it handy if you contact us.</p>
       )}

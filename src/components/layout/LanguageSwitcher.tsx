@@ -51,13 +51,13 @@ export function LanguageSwitcher({ className }: { className?: string }) {
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label="Choose language"
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-input bg-background px-3 text-xs font-medium text-foreground/80 transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full border border-input bg-background px-3 text-xs font-medium text-foreground/80 transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Languages className="h-4 w-4" aria-hidden />
           <span>{current.label.split(' ')[0]}</span>
           <ChevronDown className="h-3 w-3 opacity-60" aria-hidden />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="notranslate max-h-72 w-48 overflow-y-auto rounded-xl" translate="no">
+        <DropdownMenuContent align="end" className="notranslate max-h-[min(18rem,60dvh)] w-48 overflow-y-auto rounded-xl" translate="no">
           {LANGUAGES.map((l) => (
             <DropdownMenuItem key={l.code} onSelect={() => choose(l.code)} className="cursor-pointer justify-between text-sm">
               {l.label}

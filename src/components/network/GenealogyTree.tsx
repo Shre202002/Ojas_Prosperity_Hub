@@ -80,7 +80,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
   const sponsor = useSponsor(node?.sponsorId);
   const addSlot = useContext(AddSlotContext);
 
-  if (loading) return <li><div className="h-28 w-56 animate-pulse rounded-2xl bg-muted" /></li>;
+  if (loading) return <li><div className="h-28 w-48 animate-pulse rounded-2xl bg-muted sm:w-56" /></li>;
   if (!node) return null;
 
   const source: Source = !node.sponsorId || node.rank === 'Admin' ? 'root' : sponsor?.rank === 'Admin' ? 'admin' : 'member';
@@ -103,7 +103,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
   return (
     <li style={style}>
       <div
-        className={cn('gt-card relative w-56 overflow-hidden rounded-2xl border bg-card shadow-sm', node.status === 'inactive' && 'opacity-60', !activated && 'border-red-400 bg-red-50 dark:bg-red-950/30')}
+        className={cn('gt-card relative w-48 overflow-hidden rounded-2xl border bg-card shadow-sm sm:w-56', node.status === 'inactive' && 'opacity-60', !activated && 'border-red-400 bg-red-50 dark:bg-red-950/30')}
         style={{ borderColor: `color-mix(in srgb, ${meta.color} 45%, transparent)` }}
       >
         <div className="h-1.5 w-full" style={{ background: meta.color }} />
@@ -133,7 +133,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
 
           <div className="grid grid-cols-3 divide-x rounded-xl bg-muted/60 py-1.5 text-center">
             {[{ l: 'Left', v: node.leftCount || 0 }, { l: 'Right', v: node.rightCount || 0 }, { l: 'Team', v: downline }].map((c) => (
-              <div key={c.l}><p className="text-[9px] font-medium uppercase text-muted-foreground">{c.l}</p><p className="font-mono-data text-xs font-bold">{c.v}</p></div>
+              <div key={c.l}><p className="text-[10px] font-medium uppercase text-muted-foreground">{c.l}</p><p className="font-mono-data text-xs font-bold">{c.v}</p></div>
             ))}
           </div>
 
@@ -166,7 +166,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
 }
 
 function EmptyNode({ position, onAdd }: { position: string; onAdd?: () => void }) {
-  const cls = 'flex w-40 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/40 px-3 py-4 text-muted-foreground';
+  const cls = 'flex w-32 items-center sm:w-40 justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/40 px-3 py-4 text-muted-foreground';
   return (
     <li>
       {onAdd ? (
@@ -186,7 +186,7 @@ function EmptyNode({ position, onAdd }: { position: string; onAdd?: () => void }
 
 function ToolButton({ onClick, label, children }: { onClick: () => void; label: string; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} aria-label={label} title={label} className="flex h-8 items-center justify-center gap-1.5 rounded-lg border bg-card px-2.5 text-xs font-medium transition-colors hover:bg-muted">{children}</button>
+    <button onClick={onClick} aria-label={label} title={label} className="flex h-10 items-center justify-center gap-1.5 rounded-lg border bg-card px-3 text-xs font-medium sm:h-8 sm:px-2.5 transition-colors hover:bg-muted">{children}</button>
   );
 }
 
@@ -195,13 +195,15 @@ export function GenealogyTree({ rootId, unrestricted, joinCodes, addMemberAs }: 
   const [slot, setSlot] = useState<OpenSlot | null>(null);
   const [signal, setSignal] = useState<{ mode: 'expand' | 'collapse' | null; tick: number }>({ mode: null, tick: 0 });
   const [zoom, setZoom] = useState(1);
+  // Phones start a little zoomed out so a whole generation fits; set after mount to avoid a hydration mismatch.
+  useEffect(() => { if (window.innerWidth < 640) setZoom(0.8); }, []);
   const clamp = (n: number) => Math.min(1.4, Math.max(0.5, Math.round(n * 10) / 10));
 
   return (
-    <div className="p-4 sm:p-6">
+    <div className="p-2 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <TreeLegend />
-        <div className="flex items-center gap-2" role="toolbar" aria-label="Tree controls">
+        <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Tree controls">
           <ToolButton onClick={() => setSignal((s) => ({ mode: 'expand', tick: s.tick + 1 }))} label="Expand all"><ChevronsUpDown className="h-3.5 w-3.5" /><span className="hidden sm:inline">Expand all</span></ToolButton>
           <ToolButton onClick={() => setSignal((s) => ({ mode: 'collapse', tick: s.tick + 1 }))} label="Collapse all"><ChevronsDownUp className="h-3.5 w-3.5" /><span className="hidden sm:inline">Collapse</span></ToolButton>
           <span className="mx-1 h-5 w-px bg-border" />
@@ -212,7 +214,7 @@ export function GenealogyTree({ rootId, unrestricted, joinCodes, addMemberAs }: 
         </div>
       </div>
 
-      <div className="overflow-auto rounded-2xl border bg-muted/30 p-4 sm:p-8" style={{ backgroundImage: 'radial-gradient(hsl(var(--border)) 1px, transparent 1px)', backgroundSize: '18px 18px' }}>
+      <div className="max-h-[70dvh] touch-pan-x touch-pan-y overflow-auto overscroll-contain rounded-2xl border bg-muted/30 p-2 sm:max-h-none sm:p-8" style={{ backgroundImage: 'radial-gradient(hsl(var(--border)) 1px, transparent 1px)', backgroundSize: '18px 18px' }}>
         <AddSlotContext.Provider value={addMemberAs ? (parentUid, parentName, side) => setSlot({ parentUid, parentName, side, adminUid: addMemberAs }) : null}>
         <ExpandSignal.Provider value={signal}>
           <div className="flex min-w-max justify-center pb-10" style={{ zoom } as CSSProperties}>

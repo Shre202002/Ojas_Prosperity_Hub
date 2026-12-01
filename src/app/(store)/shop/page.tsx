@@ -49,7 +49,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
 
       <Container className="py-10">
         <div className="flex flex-col gap-6 border-b pb-6 lg:flex-row lg:items-center lg:justify-start">
-          <nav aria-label="Sort" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+          <nav aria-label="Sort" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm [&_a]:py-2">
             <span className="text-muted-foreground">Sort by</span>
             {SORTS.map((s) => (
               <Link key={s.value} href={href({ q, category, sort: s.value === 'featured' ? '' : s.value })} aria-current={sort === s.value ? 'true' : undefined}

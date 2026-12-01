@@ -189,7 +189,7 @@ export function HeroManager({ onChanged }: { onChanged?: () => void }) {
           <div className="space-y-2"><Label htmlFor="hero-eyebrow">Small line above the headline</Label><Input id="hero-eyebrow" value={draft.eyebrow || ''} onChange={(e) => set({ eyebrow: e.target.value })} placeholder={isProduct ? product?.category || 'Category' : 'e.g. New arrival'} /></div>
           <div className="space-y-2"><Label htmlFor="hero-title">Headline</Label><Input id="hero-title" value={draft.title || ''} onChange={(e) => set({ title: e.target.value })} placeholder={isProduct ? product?.name || 'Product name' : 'e.g. Diwali offer'} /></div>
           <div className="space-y-2"><Label htmlFor="hero-body">Text</Label><Textarea id="hero-body" rows={3} value={draft.body || ''} onChange={(e) => set({ body: e.target.value })} placeholder={isProduct ? product?.subtitle || product?.shortDescription || '' : 'A sentence or two'} /></div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2"><Label htmlFor="hero-cta">Main button text</Label><Input id="hero-cta" value={draft.ctaLabel || ''} onChange={(e) => set({ ctaLabel: e.target.value })} placeholder="Shop now" /></div>
             <div className="space-y-2"><Label htmlFor="hero-cta-href">Main button link</Label><Input id="hero-cta-href" value={draft.ctaHref || ''} onChange={(e) => set({ ctaHref: e.target.value })} placeholder={isProduct ? '/products/…' : '/shop'} /></div>
             <div className="space-y-2"><Label htmlFor="hero-sec">Second button text</Label><Input id="hero-sec" value={draft.secondaryLabel || ''} onChange={(e) => set({ secondaryLabel: e.target.value })} placeholder="Optional" /></div>
@@ -214,7 +214,7 @@ export function HeroManager({ onChanged }: { onChanged?: () => void }) {
           <p className="text-xs text-muted-foreground">JPG, PNG or WEBP, up to 5 MB. Wide images (about 3:2) work best for the full-background layout.</p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="space-y-2"><Label htmlFor="hero-layout">Layout</Label>
             <select id="hero-layout" className={select} value={draft.layout || 'split'} onChange={(e) => set({ layout: e.target.value as any })}><option value="split">Text and image</option><option value="full">Image behind text</option></select></div>
           <div className="space-y-2"><Label htmlFor="hero-tone">Colour</Label>

@@ -84,7 +84,7 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="space-y-8 py-4">
-      <div><h1 className="text-3xl font-headline font-bold">Payment Verification</h1><p className="text-sm text-muted-foreground">Members pay the company QR and submit the Transaction ID. Match each one with your bank/UPI statement, then verify (target: within 12-24 hours).</p></div>
+      <div><h1 className="text-2xl font-headline font-bold sm:text-3xl">Payment Verification</h1><p className="text-sm text-muted-foreground">Members pay the company QR and submit the Transaction ID. Match each one with your bank/UPI statement, then verify (target: within 12-24 hours).</p></div>
 
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><QrCode className="h-5 w-5 text-primary" />Company payment QR</CardTitle></CardHeader>
@@ -127,9 +127,9 @@ export default function AdminPaymentsPage() {
                       <p className="text-xs text-muted-foreground">Paid {when(r.paidAt)} · submitted {when(r.submittedAt)}{waiting ? ` (${ageHours(r.submittedAt)}h ago)` : ''}{r.addedBy ? ' · submitted by their sponsor' : ''}{r.rejectionReason ? ` · Reason: ${r.rejectionReason}` : ''}</p>
                     </div>
                     {waiting && (
-                      <div className="flex gap-2">
-                        <Button className="bg-emerald-700 text-white hover:bg-emerald-800" disabled={working === r.orderId} onClick={() => decide(r, 'verified')}><CheckCircle2 className="mr-2 h-4 w-4" />Verify</Button>
-                        <Button variant="destructive" disabled={working === r.orderId} onClick={() => decide(r, 'rejected')}><XCircle className="mr-2 h-4 w-4" />Reject</Button>
+                      <div className="flex w-full gap-2 lg:w-auto">
+                        <Button className="flex-1 bg-emerald-700 text-white hover:bg-emerald-800 lg:flex-none" disabled={working === r.orderId} onClick={() => decide(r, 'verified')}><CheckCircle2 className="mr-2 h-4 w-4" />Verify</Button>
+                        <Button variant="destructive" className="flex-1 lg:flex-none" disabled={working === r.orderId} onClick={() => decide(r, 'rejected')}><XCircle className="mr-2 h-4 w-4" />Reject</Button>
                       </div>
                     )}
                   </CardContent>

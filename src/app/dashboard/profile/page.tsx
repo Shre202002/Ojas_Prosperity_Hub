@@ -100,8 +100,8 @@ export default function ProfilePage() {
       </div>
 
       <Card className="border-none shadow-xl">
-        <CardHeader className="flex flex-row items-center gap-6 pb-8 border-b">
-          <Avatar className="h-24 w-24 border-4 border-primary/10">
+        <CardHeader className="flex flex-col items-start gap-4 pb-6 sm:flex-row sm:items-center sm:gap-6 sm:pb-8 border-b">
+          <Avatar className="h-16 w-16 sm:h-24 sm:w-24 border-4 border-primary/10">
             <AvatarImage src={photoURL || user?.photoURL || `https://picsum.photos/seed/${user?.uid}/200`} />
             <AvatarFallback className="text-3xl">{(name || user?.displayName || 'U')[0]}</AvatarFallback>
           </Avatar>
@@ -159,11 +159,11 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <div className="pt-4 flex items-center justify-between">
+            <div className="pt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-xs text-muted-foreground">
                 Provider: <span className="font-bold text-primary">{profileData?.provider?.toUpperCase() || 'PASSWORD'}</span>
               </div>
-              <Button type="submit" className="gap-2 font-bold px-8 h-12" disabled={updating}>
+              <Button type="submit" className="w-full gap-2 font-bold px-8 h-12 sm:w-auto" disabled={updating}>
                 {updating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 Save Changes
               </Button>
