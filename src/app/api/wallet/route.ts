@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server-auth';
 import { getMongoDb } from '@/lib/mongodb';
+import { autoMatchWithTransaction } from '@/lib/matching';
 
 export const runtime = 'nodejs';
 
@@ -13,6 +14,7 @@ function paging(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const session = await requireUser(request);
+    await autoMatchWithTransaction(session.uid).catch(() => undefined); // pays any equal pairs that were already waiting
     const db = await getMongoDb();
     const { page, limit, skip } = paging(request);
     const [distributor, transactions, commissions, conversions, withdrawals, transactionCount, commissionCount] = await Promise.all([

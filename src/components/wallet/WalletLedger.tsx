@@ -5,9 +5,12 @@ import { apiRequest } from '@/lib/app-auth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ArrowDownToLine, ArrowUpRight, Loader2, RefreshCcw, WalletCards } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpRight, Coins, Landmark, Loader2, RefreshCcw, WalletCards } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MatchingPanel } from './MatchingPanel';
+import { ConvertDialog } from './ConvertDialog';
+import { TransferDialog, type TransferLimits } from './TransferDialog';
+import { TransferHistory } from './TransferHistory';
 
 type RecordItem = Record<string, any>;
 const money = (amount = 0, paise = false) => `₹${(Number(amount || 0) / (paise ? 100 : 1)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -23,11 +26,51 @@ function Loading() { return <div className="flex min-h-[60vh] items-center justi
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) { return <Card className="mx-auto mt-16 max-w-md"><CardContent className="space-y-4 p-8 text-center"><p className="font-semibold text-red-600">{message}</p><Button onClick={onRetry}>Try again</Button></CardContent></Card>; }
 
 export function MemberWalletPage() {
- const [result,setResult]=useState<any>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[page,setPage]=useState(1),[bvAmount,setBvAmount]=useState(''),[withdrawAmount,setWithdrawAmount]=useState(''),[upi,setUpi]=useState(''),[rate,setRate]=useState(1),[actionLoading,setActionLoading]=useState(false),[limits,setLimits]=useState<any>(null);
- const load=async(nextPage=page)=>{setLoading(true);setError('');try{setResult(await apiRequest(`/api/wallet?page=${nextPage}`));setPage(nextPage)}catch(e:any){setError(e.message||'Could not load wallet.')}finally{setLoading(false)}};useEffect(()=>{load()},[]);useEffect(()=>{apiRequest('/api/settings').then(v=>setRate(v.data.bvRate)).catch(()=>undefined)},[]);
- const loadLimits=()=>apiRequest('/api/wallet/withdraw').then(r=>setLimits(r.limits)).catch(()=>{});useEffect(()=>{loadLimits()},[]); // must stay above early returns (rules of hooks)
- if(loading)return <Loading/>;if(error||!result)return <ErrorState message={error||'Could not load wallet.'} onRetry={load}/>;const {balances,totals,transactions,commissions}=result.data;
- const convert=async()=>{setActionLoading(true);try{await apiRequest('/api/wallet/convert','POST',{bvAmount:Number(bvAmount)});setBvAmount('');await load()}catch(e:any){setError(e.message)}finally{setActionLoading(false)}};const withdraw=async()=>{setActionLoading(true);try{await apiRequest('/api/wallet/withdraw','POST',{amount:Number(withdrawAmount),accountDetails:{upi}});setWithdrawAmount('');await load();await loadLimits()}catch(e:any){setError(e.message);await loadLimits()}finally{setActionLoading(false)}};
- return <WalletShell title="My Wallet" description="Track your balances, purchases, and earned commissions"><div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-6"><SummaryCard label="Purchased / Product BV — Not Withdrawable" value={balances.purchasedBvBalance.toLocaleString('en-IN')}/><SummaryCard label="Earned commission BV" value={balances.commissionBvBalance.toLocaleString('en-IN')} accent/><SummaryCard label="Converted INR wallet" value={money(balances.convertedIncentiveBalance)}/><SummaryCard label="Withdrawable INR balance" value={money(balances.withdrawableBalance)}/><SummaryCard label="Shopping wallet" value={money(balances.shoppingWallet)}/><SummaryCard label="Personal commissions" value={money(totals.personalCommissions)}/></div><div className="grid gap-6 lg:grid-cols-2"><Card><CardHeader><CardTitle>Convert earned commission BV</CardTitle></CardHeader><CardContent className="space-y-4"><p className="text-sm text-muted-foreground">1 BV = ₹{rate.toFixed(2)} · Estimated value: {money(balances.commissionBvBalance*rate)}. Purchased / Product BV cannot be converted.</p><div className="flex gap-3"><input className="h-11 flex-1 rounded-xl border px-3" type="number" min="0" max={balances.commissionBvBalance} value={bvAmount} onChange={e=>setBvAmount(e.target.value)} placeholder="Commission BV amount"/><Button disabled={actionLoading||!Number(bvAmount)} onClick={convert}>Convert</Button></div></CardContent></Card><Card><CardHeader><CardTitle>Request withdrawal</CardTitle></CardHeader><CardContent className="space-y-4"><p className="text-sm text-muted-foreground">Withdrawable INR balance: {money(balances.withdrawableBalance)}. {limits?.autoPayout?'Approved withdrawals are paid to your UPI automatically.':'Requests are reviewed by Admin.'}</p>{limits&&<div className="rounded-lg bg-secondary/60 p-3 text-sm space-y-1"><div className="flex justify-between"><span>Limit per 12 hours</span><b>{money(limits.cap)}</b></div><div className="flex justify-between"><span>Used in last 12 hours</span><b>{money(limits.used)}</b></div><div className="flex justify-between"><span>Available now</span><b className="text-primary">{money(Math.min(limits.remaining,balances.withdrawableBalance))}</b></div>{limits.remaining<=0&&limits.nextAvailableAt&&<p className="text-xs text-muted-foreground pt-1">Next withdrawal possible after {new Date(limits.nextAvailableAt).toLocaleString('en-IN')}.</p>}</div>}<div className="grid gap-3 sm:grid-cols-2"><input className="h-11 rounded-xl border px-3" type="number" min="0" max={balances.withdrawableBalance} value={withdrawAmount} onChange={e=>setWithdrawAmount(e.target.value)} placeholder="Amount ₹"/><input className="h-11 rounded-xl border px-3" value={upi} onChange={e=>setUpi(e.target.value)} placeholder="UPI ID (name@bank)"/></div><Button disabled={actionLoading||!Number(withdrawAmount)||!/^[\w.\-]{2,256}@[A-Za-z]{2,64}$/.test(upi.trim())||(limits&&Number(withdrawAmount)>limits.remaining)} onClick={withdraw}>Submit withdrawal</Button></CardContent></Card></div><LedgerSection title="Payment transactions" icon={<ArrowUpRight className="h-5 w-5 text-primary" />}><TransactionTable items={transactions}/></LedgerSection><LedgerSection title="Commission income" icon={<ArrowDownToLine className="h-5 w-5 text-emerald-600" />}><CommissionTable items={commissions}/></LedgerSection><Pager page={page} total={Math.max(result.pagination.transactionCount,result.pagination.commissionCount)} limit={result.pagination.limit} onChange={load}/><WalletTransactionsTable endpoint="/api/wallet/transactions"/></WalletShell>;
+  const [result, setResult] = useState<any>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true), [page, setPage] = useState(1);
+  const [rate, setRate] = useState(1), [transfers, setTransfers] = useState<any[]>([]), [limits, setLimits] = useState<TransferLimits | null>(null);
+  const [convertOpen, setConvertOpen] = useState(false), [transferOpen, setTransferOpen] = useState(false);
+  const load = async (nextPage = page) => { try { setResult(await apiRequest(`/api/wallet?page=${nextPage}`)); setPage(nextPage); setError(''); } catch (e: any) { setError(e.message || 'Could not load wallet.'); } finally { setLoading(false); } };
+  const loadTransfers = () => apiRequest('/api/wallet/withdraw').then((r) => { setTransfers(r.data || []); setLimits(r.limits); }).catch(() => undefined);
+  const refresh = () => { load(); loadTransfers(); };
+  useEffect(() => { load(); loadTransfers(); apiRequest('/api/settings').then((v) => setRate(Number(v.data.bvRate || 1))).catch(() => undefined); }, []);
+  if (loading) return <Loading />;
+  if (error || !result) return <ErrorState message={error || 'Could not load wallet.'} onRetry={() => { setLoading(true); load(); }} />;
+  const { balances, totals, transactions, commissions } = result.data;
+  const bvBalance = Number(balances.commissionBvBalance || 0), inrBalance = Number(balances.withdrawableBalance || 0);
+  return (
+    <WalletShell title="My Wallet" description="Your BV wallet, rupee wallet and transfers">
+      <div className="grid grid-cols-1 gap-3 sm:gap-5 md:grid-cols-2">
+        <Card className="border-none shadow-md"><CardContent className="space-y-3 p-4 sm:p-6">
+          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">BV wallet</p>
+          <p className="font-mono-data text-3xl font-bold text-accent">{bvBalance.toLocaleString('en-IN')} <span className="text-base font-semibold">BV</span></p>
+          <p className="text-sm text-muted-foreground">Joining and matching bonuses arrive here. {bvBalance.toLocaleString('en-IN')} BV = {money(bvBalance * rate)} before the 15% deductions (1 BV = ₹{rate.toFixed(2)}).</p>
+          <Button className="w-full gap-2 sm:w-auto" disabled={bvBalance <= 0} onClick={() => setConvertOpen(true)}><Coins className="h-4 w-4" />Get money to rupee wallet</Button>
+        </CardContent></Card>
+        <Card className="border-none shadow-md"><CardContent className="space-y-3 p-4 sm:p-6">
+          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Rupee (INR) wallet</p>
+          <p className="font-mono-data text-3xl font-bold">{money(inrBalance)}</p>
+          <p className="text-sm text-muted-foreground">Real money you can transfer to your bank account or UPI. Up to {money(limits?.max ?? 2500)} per transfer; after a completed transfer the next one opens after 12 hours.</p>
+          <Button className="w-full gap-2 sm:w-auto" disabled={inrBalance <= 0} onClick={() => setTransferOpen(true)}><Landmark className="h-4 w-4" />Transfer to bank account</Button>
+        </CardContent></Card>
+      </div>
+
+      {limits?.locked && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">{limits.hasOpenRequest ? 'Your transfer request is waiting to be processed. You can request again once it is completed.' : `Next transfer available after ${limits.lockedUntil ? new Date(limits.lockedUntil).toLocaleString('en-IN') : ''}.`}</div>}
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
+        <SummaryCard label="Purchased / Product BV, not withdrawable" value={Number(balances.purchasedBvBalance || 0).toLocaleString('en-IN')} />
+        <SummaryCard label="Shopping wallet" value={money(balances.shoppingWallet)} />
+        <SummaryCard label="Personal commissions" value={money(totals.personalCommissions)} />
+      </div>
+
+      <TransferHistory transfers={transfers} />
+      <LedgerSection title="Payment transactions" icon={<ArrowUpRight className="h-5 w-5 text-primary" />}><TransactionTable items={transactions} /></LedgerSection>
+      <LedgerSection title="Commission income" icon={<ArrowDownToLine className="h-5 w-5 text-emerald-600" />}><CommissionTable items={commissions} /></LedgerSection>
+      <Pager page={page} total={Math.max(result.pagination.transactionCount, result.pagination.commissionCount)} limit={result.pagination.limit} onChange={load} />
+      <WalletTransactionsTable endpoint="/api/wallet/transactions" />
+
+      <ConvertDialog open={convertOpen} onOpenChange={setConvertOpen} bvBalance={bvBalance} rate={rate} onDone={refresh} />
+      <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} balance={inrBalance} limits={limits} onDone={refresh} />
+    </WalletShell>
+  );
 }
 export function AdminWalletPage(){const[result,setResult]=useState<any>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[page,setPage]=useState(1);const load=async(nextPage=page)=>{setLoading(true);try{setResult(await apiRequest(`/api/admin/wallet?page=${nextPage}`));setPage(nextPage)}catch(e:any){setError(e.message)}finally{setLoading(false)}};useEffect(()=>{load()},[]);if(loading)return <Loading/>;if(error)return <ErrorState message={error} onRetry={load}/>;const{admin,company,transactions,commissions}=result.data;return <WalletShell title="Wallets & Income" description="Separate Admin earnings from the complete organization ledger"><section><div className="mb-4 flex items-center gap-2"><WalletCards className="h-5 w-5 text-primary"/><h2 className="text-xl font-bold">Admin personal wallet</h2></div><div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-5"><SummaryCard label="Purchased / Product BV" value={String(admin.balances.purchasedBvBalance)}/><SummaryCard label="Earned commission BV" value={String(admin.balances.commissionBvBalance)} accent/><SummaryCard label="Converted INR wallet" value={money(admin.balances.convertedIncentiveBalance)}/><SummaryCard label="Shopping wallet" value={money(admin.balances.shoppingWallet)}/><SummaryCard label="Personal commissions" value={money(admin.totals.creditedIncome)}/></div></section><LedgerSection title="Admin payment transactions" icon={<ArrowUpRight className="h-5 w-5 text-primary"/>}><TransactionTable items={admin.transactions}/></LedgerSection><LedgerSection title="Admin commission income" icon={<ArrowDownToLine className="h-5 w-5 text-emerald-600"/>}><CommissionTable items={admin.commissions}/></LedgerSection><section><div className="mb-4 flex items-center gap-2"><WalletCards className="h-5 w-5 text-accent"/><h2 className="text-xl font-bold">Company / organization balance</h2></div><div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-5"><SummaryCard label="Gross paid sales" value={money(company.grossSales,true)}/><SummaryCard label="Credited commissions" value={money(company.creditedCommissions)}/><SummaryCard label="Company net balance" value={money(company.netBalance)} accent/><SummaryCard label="Pending transactions" value={String(company.pendingCount)}/><SummaryCard label="Failed/refunded" value={String(company.failedOrRefundedCount)}/></div></section><LedgerSection title="Company transaction ledger" icon={<ArrowUpRight className="h-5 w-5 text-primary"/>}><TransactionTable items={transactions}/></LedgerSection><LedgerSection title="Organization commission ledger" icon={<ArrowDownToLine className="h-5 w-5 text-emerald-600"/>}><CommissionTable items={commissions}/></LedgerSection><Pager page={page} total={Math.max(result.pagination.transactionCount,result.pagination.commissionCount)} limit={result.pagination.limit} onChange={load}/></WalletShell>;}

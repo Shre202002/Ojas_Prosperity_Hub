@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc, signOut, apiRequest } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
+import { NotificationBell } from '@/components/layout/NotificationBell';
 import {
   LayoutDashboard, Network, User, ShieldCheck, LogOut, Package, ClipboardCheck, Sparkles, History, Globe, ShoppingBag,
   Fingerprint, WalletCards, Menu, Loader2, GalleryHorizontal, Moon, Sun, ChevronDown, type LucideIcon,
@@ -40,7 +41,7 @@ const adminNav: NavItem[] = [
   { name: 'Transaction Ledger', short: 'Ledger', href: '/dashboard/admin/ledger', icon: History },
   { name: 'Global Trees & Add Member', short: 'Trees', href: '/dashboard/admin/trees', icon: Globe },
   { name: 'Packages & Rates', short: 'Packages', href: '/dashboard/admin/packages', icon: Package },
-  { name: 'Withdrawals', short: 'Withdrawals', href: '/dashboard/admin/withdrawals', icon: WalletCards },
+  { name: 'Transfer Requests', short: 'Transfers', href: '/dashboard/admin/withdrawals', icon: WalletCards },
   { name: 'Users', short: 'Users', href: '/dashboard/admin/users', icon: User },
 ];
 
@@ -98,10 +99,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   useEffect(() => { if (!loading && !user) router.push('/login'); }, [user, loading, router]);
   // Pending QR payments waiting for the Super Admin, shown as a count on the nav item.
   const [pendingPayments, setPendingPayments] = useState(0);
+  const [pendingTransfers, setPendingTransfers] = useState(0);
   const adminUser = Boolean(user && (user.role === 'admin' || distributor?.rank === 'Admin'));
   useEffect(() => {
     if (!adminUser) return;
-    const load = () => apiRequest('/api/admin/payments').then((r) => setPendingPayments(Number(r.pending || 0))).catch(() => undefined);
+    const load = () => { apiRequest('/api/admin/payments').then((r) => setPendingPayments(Number(r.pending || 0))).catch(() => undefined); apiRequest('/api/admin/withdrawals').then((r) => setPendingTransfers(Number(r.pending || 0))).catch(() => undefined); };
     load(); const t = setInterval(load, 60_000); return () => clearInterval(t);
   }, [adminUser]);
 
@@ -115,7 +117,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const initials = String(displayName || '?').trim().slice(0, 2).toUpperCase();
   const handleSignOut = () => { signOut(auth).then(() => router.push('/login')); };
   const primary = isAdmin ? adminShared : memberNav;
-  const adminItems = adminNav.map((i) => (i.href === '/dashboard/admin/payments' && pendingPayments ? { ...i, name: `${i.name} (${pendingPayments})`, short: `${i.short} (${pendingPayments})` } : i));
+  const badge = (i: NavItem, n: number) => (n ? { ...i, name: `${i.name} (${n})`, short: `${i.short} (${n})` } : i);
+  const adminItems = adminNav.map((i) => (i.href === '/dashboard/admin/payments' ? badge(i, pendingPayments) : i.href === '/dashboard/admin/withdrawals' ? badge(i, pendingTransfers) : i));
   const active = activeHref(pathname, [...primary, ...(isAdmin ? adminNav : [])]);
   const adminActive = isAdmin && adminNav.some((i) => i.href === active);
   const isHome = pathname === '/dashboard';
@@ -145,6 +148,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <button key={l} aria-label={l} aria-pressed={dark === d} onClick={() => setTheme(d)} className="grid h-9 w-9 place-items-center rounded-full" style={dark === d ? { background: 'var(--vx-soft)' } : undefined}><I className="h-4 w-4" /></button>
                 ))}
               </div>
+              <NotificationBell />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className="vx-pill flex items-center gap-2 py-1 pl-1 pr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 sm:pr-3" aria-label="Account menu">

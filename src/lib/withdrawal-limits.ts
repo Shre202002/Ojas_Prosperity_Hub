@@ -38,3 +38,15 @@ export async function getWindowUsage(userId: string, cap: number, session?: Clie
     .toArray();
   return summarizeWindow(rows as any, cap, now);
 }
+
+export const OPEN_STATUSES = ['pending', 'approved', 'processing'];
+
+/** A member can have one open transfer request at a time, and after a completed transfer they are locked for 12 hours from the moment it was paid. */
+export async function getTransferLock(userId: string, session?: ClientSession, now = new Date()) {
+  const withdrawals = await collection<any>('withdrawals');
+  const open = await withdrawals.findOne({ userId, status: { $in: OPEN_STATUSES } }, { session, projection: { _id: 1 } });
+  const lastPaid = await withdrawals.find({ userId, status: 'paid', paidAt: { $exists: true } }, { session, projection: { paidAt: 1 } }).sort({ paidAt: -1 }).limit(1).next();
+  const until = lastPaid?.paidAt ? new Date(new Date(lastPaid.paidAt).getTime() + WINDOW_MS) : null;
+  const timeLocked = Boolean(until && until.getTime() > now.getTime());
+  return { hasOpenRequest: Boolean(open), locked: Boolean(open) || timeLocked, lockedUntil: timeLocked ? until : null };
+}

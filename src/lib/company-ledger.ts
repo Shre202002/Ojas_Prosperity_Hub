@@ -2,10 +2,10 @@ import type { ClientSession } from 'mongodb';
 import { collection } from './mongodb';
 
 export type LedgerEntry = {
-  entryType: 'purchase_revenue' | 'commission_payout' | 'withdrawal_payout' | 'refund' | 'adjustment';
+  entryType: 'purchase_revenue' | 'commission_payout' | 'withdrawal_payout' | 'refund' | 'adjustment' | 'conversion_fee_admin' | 'conversion_fee_tds' | 'conversion_fee_ebs';
   direction: 'credit' | 'debit';
   amount: number;
-  referenceCollection: 'transactions' | 'commissions' | 'withdrawals';
+  referenceCollection: 'transactions' | 'commissions' | 'withdrawals' | 'conversions';
   referenceId: string;
   userId: string;
   packageId?: string | null;

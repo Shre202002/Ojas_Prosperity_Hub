@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { requireUser } from '@/lib/server-auth';
-import { createMatchingCommission, parseLotIds } from '@/lib/matching';
+import { autoMatchWithTransaction, createMatchingCommission, parseLotIds } from '@/lib/matching';
 
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
   try {
     const session = await requireUser(request);
+    await autoMatchWithTransaction(session.uid).catch(() => undefined); // pays any equal pairs that were already waiting
     const db = await getMongoDb();
     const lots = await db.collection('matchingLots').find({ ownerId: session.uid, status: 'available' }).sort({ createdAt: 1, _id: 1 }).limit(500).toArray();
     const leftLots = lots.filter(lot => lot.side === 'left');

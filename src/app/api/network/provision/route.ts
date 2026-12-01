@@ -4,7 +4,7 @@ import { getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { requireUser } from '@/lib/server-auth';
 import { getPackageConfig } from '@/lib/package-config';
 import { appendCompanyLedger } from '@/lib/company-ledger';
-import { createMatchingLots } from '@/lib/matching';
+import { autoMatchForOwner, createMatchingLots } from '@/lib/matching';
 import { isActivated } from '@/lib/activation';
 import { creditDirectSponsor } from '@/lib/network-activation';
 import { hashPassword } from '@/lib/password-hash';
@@ -157,6 +157,7 @@ export async function POST(request: NextRequest) {
           }
           // Matching income belongs to the immediate placement parent only.
           if (!isFree) await createMatchingLots({ db, session, ownerIds: [parentId], side: position, sourceUserId: uid, sourceTransactionId: paymentOrderId, packageId, bvAmount: packageInfo!.bv, createdAt: now });
+          if (!isFree) await autoMatchForOwner({ db, session, ownerId: parentId });
         }
         if (!isAdminRegistration && !isFree && sponsorId) await creditDirectSponsor({ db, session, sponsorId, buyerId: uid, paymentOrderId, packageId, bv: packageInfo!.bv, bvRate: Number(packageInfo!.bvRate || 1), now });
         result = { uid, leftReferralCode, rightReferralCode, alreadyProvisioned: false };

@@ -100,16 +100,16 @@ export function matchingCommissionEntry(p: { beneficiaryId: string; commissionKe
 }
 
 // Earned commission BV leaves the BV wallet and arrives in the withdrawable INR wallet.
-export function conversionEntries(p: { userId: string; conversionId: string; bv: number; rate: number; rupees: number } & At): WalletTxnInput[] {
+export function conversionEntries(p: { userId: string; conversionId: string; bv: number; rate: number; rupees: number; fees?: { gross: number; admin: number; tds: number; ebs: number; totalFee: number } } & At): WalletTxnInput[] {
   const base = { userId: p.userId, referenceCollection: 'conversions' as const, referenceId: p.conversionId, rate: p.rate, createdAt: p.at, backfilled: p.backfilled };
   return [
     { ...base, type: 'bv_conversion_debit', direction: 'debit', wallet: 'commission_bv', amount: p.bv, unit: 'BV', description: `Converted ${p.bv} BV to INR` },
-    { ...base, type: 'bv_conversion_credit', direction: 'credit', wallet: 'inr', amount: p.rupees, unit: 'INR', description: `Received from ${p.bv} BV conversion` },
+    { ...base, type: 'bv_conversion_credit', direction: 'credit', wallet: 'inr', amount: p.rupees, unit: 'INR', description: p.fees ? `Received from ${p.bv} BV conversion (after 15% deductions)` : `Received from ${p.bv} BV conversion`, ...(p.fees ? { metadata: { grossInr: p.fees.gross, adminFee: p.fees.admin, tdsFee: p.fees.tds, ebsFee: p.fees.ebs, totalFee: p.fees.totalFee } } : {}) },
   ];
 }
 
-export function withdrawalEntry(p: { userId: string; withdrawalId: string; amount: number; upi?: string | null; status: WalletTxnStatus; payoutId?: string | null } & At): WalletTxnInput {
-  return { userId: p.userId, type: 'withdrawal', direction: 'debit', wallet: 'inr', amount: p.amount, unit: 'INR', status: p.status, referenceCollection: 'withdrawals', referenceId: p.withdrawalId, upi: p.upi ?? null, payoutId: p.payoutId ?? null, description: 'Withdrawal to UPI', createdAt: p.at, backfilled: p.backfilled };
+export function withdrawalEntry(p: { userId: string; withdrawalId: string; amount: number; upi?: string | null; method?: 'upi' | 'bank'; status: WalletTxnStatus; payoutId?: string | null } & At): WalletTxnInput {
+  return { userId: p.userId, type: 'withdrawal', direction: 'debit', wallet: 'inr', amount: p.amount, unit: 'INR', status: p.status, referenceCollection: 'withdrawals', referenceId: p.withdrawalId, upi: p.upi ?? null, payoutId: p.payoutId ?? null, description: p.method === 'bank' ? 'Transfer to bank account' : 'Transfer to UPI', createdAt: p.at, backfilled: p.backfilled };
 }
 
 export function withdrawalRefundEntry(p: { userId: string; withdrawalId: string; amount: number; reason?: string } & At): WalletTxnInput {

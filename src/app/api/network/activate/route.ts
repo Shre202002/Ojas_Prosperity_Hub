@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { requireUser } from '@/lib/server-auth';
 import { getPackageConfig } from '@/lib/package-config';
-import { createMatchingLots } from '@/lib/matching';
+import { autoMatchForOwner, createMatchingLots } from '@/lib/matching';
 import { isActivated } from '@/lib/activation';
 import { creditDirectSponsor, rollUpBv } from '@/lib/network-activation';
 import { recordWalletTransaction, purchaseEntries } from '@/lib/wallet-transactions';
@@ -50,6 +50,8 @@ export async function POST(request: NextRequest) {
         // Signup already counted this member in the upline's team size; activation adds their BV and starts the income flows.
         await rollUpBv(db, session, me, pkg.bv);
         if (me.parentId && me.position) await createMatchingLots({ db, session, ownerIds: [me.parentId], side: me.position, sourceUserId: uid, sourceTransactionId: paymentOrderId, packageId, bvAmount: pkg.bv, createdAt: now });
+        // The parent is paid the matching bonus the moment an equal left/right pair exists; no manual redeem.
+        if (me.parentId) await autoMatchForOwner({ db, session, ownerId: me.parentId });
         if (me.sponsorId) await creditDirectSponsor({ db, session, sponsorId: me.sponsorId, buyerId: uid, paymentOrderId, packageId, bv: pkg.bv, bvRate: Number(pkg.bvRate || 1), now });
       });
     } finally { await session.endSession(); }

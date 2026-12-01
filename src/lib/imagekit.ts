@@ -18,12 +18,17 @@ export const MAX_KYC_BYTES = 8 * 1024 * 1024;
 
 /** Validates and uploads one KYC file as a private ImageKit file. Never returns anything meant for the browser. */
 export async function uploadKycFile(file: File, uid: string, type: string): Promise<StoredDocument> {
+  return uploadPrivateFile(file, `/sjapl/kyc/${uid}`, uid, type);
+}
+
+/** Same validation and private upload as KYC files, into any folder (e.g. payment proofs). */
+export async function uploadPrivateFile(file: File, folder: string, uid: string, type: string): Promise<StoredDocument> {
   if (file.size > MAX_KYC_BYTES) throw new Error(`${type} must be smaller than 8MB.`);
   if (!ALLOWED_KYC_MIME.includes(file.type)) throw new Error(`${type} must be JPG, PNG, WEBP, or PDF.`);
   const body = new FormData();
   body.append('file', new Blob([await file.arrayBuffer()], { type: file.type }), file.name);
   body.append('fileName', `${uid}-${type}-${Date.now()}-${file.name}`);
-  body.append('folder', `/sjapl/kyc/${uid}`);
+  body.append('folder', folder);
   body.append('isPrivateFile', 'true');
   const response = await fetch(UPLOAD_URL, { method: 'POST', headers: { Authorization: basicAuth() }, body });
   const result = await response.json().catch(() => ({}));

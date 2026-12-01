@@ -1,7 +1,7 @@
 import type { ClientSession, Db, ObjectId } from 'mongodb';
 import { ObjectId as MongoObjectId } from 'mongodb';
 import { getActiveBvRate } from './package-config';
-import { collection } from './mongodb';
+import { collection, getMongoClient, getMongoDb } from './mongodb';
 import { appendCompanyLedger } from './company-ledger';
 import { recordWalletTransaction, matchingCommissionEntry } from './wallet-transactions';
 
@@ -77,4 +77,37 @@ export async function createMatchingCommission({ db, session, beneficiaryId, lef
   await recordWalletTransaction(matchingCommissionEntry({ beneficiaryId, commissionKey: matchingId, bv: commission.bvAmount, rate: rateAtEarn, amountInr: commissionAmount, matchedBv, sourceUserIds, at: now }), session);
   await appendCompanyLedger({ entryType: 'commission_payout', direction: 'debit', amount: commissionAmount, referenceCollection: 'commissions', referenceId: matchingId, userId: beneficiaryId, bv: commission.bvAmount, description: `Matching bonus for ${matchedBv} BV` }, session);
   return commission;
+}
+
+/** Equal-BV left/right pairs among a member's available lots, oldest first (whole lots only, no splitting). */
+function equalPairs(lots: MatchingLot[]) {
+  const rights = lots.filter(lot => lot.side === 'right');
+  const used = new Set<string>();
+  const pairs: { left: MatchingLot; right: MatchingLot }[] = [];
+  for (const left of lots.filter(lot => lot.side === 'left')) {
+    const match = rights.find(right => !used.has(String(right._id)) && Number(right.bvAmount) === Number(left.bvAmount));
+    if (!match) continue;
+    used.add(String(match._id));
+    pairs.push({ left, right: match });
+  }
+  return pairs;
+}
+
+/** Credits the matching bonus for every equal left/right pair the member has (call inside a transaction). Each pair reuses createMatchingCommission, so it is idempotent. */
+export async function autoMatchForOwner({ db, session, ownerId }: { db: Db; session: ClientSession; ownerId: string }) {
+  const lots = await db.collection<MatchingLot>('matchingLots').find({ ownerId, status: 'available' }, { session, sort: { createdAt: 1, _id: 1 }, limit: 500 }).toArray();
+  const made: any[] = [];
+  for (const { left, right } of equalPairs(lots)) made.push(await createMatchingCommission({ db, session, beneficiaryId: ownerId, leftLotIds: [left._id as any], rightLotIds: [right._id as any] }));
+  return made;
+}
+
+/** Catch-up for lots created before automatic matching existed: only opens a transaction when an equal pair is actually waiting. */
+export async function autoMatchWithTransaction(ownerId: string) {
+  const db = await getMongoDb();
+  const lots = await db.collection<MatchingLot>('matchingLots').find({ ownerId, status: 'available' }, { sort: { createdAt: 1, _id: 1 }, limit: 500 }).toArray();
+  if (!equalPairs(lots).length) return [];
+  const session = (await getMongoClient()).startSession();
+  let made: any[] = [];
+  try { await session.withTransaction(async () => { made = await autoMatchForOwner({ db, session, ownerId }); }); } finally { await session.endSession(); }
+  return made;
 }
