@@ -5,7 +5,7 @@ import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase, doc, ge
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/UserAvatar';
 import { 
   ShieldCheck, 
   CheckCircle2, 
@@ -143,10 +143,7 @@ export default function KYCReviewQueue() {
               <Card key={sub.id} className="border border-muted shadow-xl rounded-2xl bg-card overflow-hidden group">
                 <CardContent className="p-4 sm:p-8 flex flex-col lg:flex-row items-center justify-between gap-5 sm:gap-8">
                   <div className="flex w-full min-w-0 items-center gap-3 sm:gap-6 flex-1">
-                    <Avatar className="h-14 w-14 sm:h-20 sm:w-20 shrink-0 border-4 border-background shadow-md">
-                      <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${sub.distributorId}`} />
-                      <AvatarFallback>DS</AvatarFallback>
-                    </Avatar>
+                    <UserAvatar seed={sub.distributorId} className="h-14 w-14 border-4 border-background shadow-md sm:h-20 sm:w-20" />
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <h4 className="text-lg sm:text-2xl font-headline font-bold text-foreground">{nameOf(sub)}</h4>

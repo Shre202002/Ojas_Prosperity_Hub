@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties } from 'react';
 import { useFirestore, useDoc, useMemoFirebase, doc, getDoc } from '@/lib/app-auth';
 import { useToast } from '@/hooks/use-toast';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/UserAvatar';
 import { UserPlus, ChevronDown, ChevronUp, PlusCircle, Crown, Link2, ShieldCheck, Shuffle, Minus, Plus, Maximize2, ChevronsDownUp, ChevronsUpDown, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isActivated } from '@/lib/activation';
@@ -110,10 +110,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
         {unrestricted && <ShieldCheck className="absolute right-2 top-3 h-3 w-3 text-primary opacity-40" aria-hidden />}
         <div className="space-y-2.5 p-3.5">
           <div className="flex items-center gap-2.5">
-            <Avatar className="h-9 w-9 shrink-0" style={{ boxShadow: `0 0 0 2px ${meta.color}` }}>
-              <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${node.uid}`} alt="" />
-              <AvatarFallback>{node.name?.[0]}</AvatarFallback>
-            </Avatar>
+            <UserAvatar seed={node.uid} className="h-9 w-9" style={{ boxShadow: `0 0 0 2px ${meta.color}` }} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold leading-tight" title={node.name}>{node.name}</p>
               <p className="truncate text-[10px] text-muted-foreground">

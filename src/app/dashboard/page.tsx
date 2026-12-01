@@ -6,10 +6,10 @@ import { AlertCircle, ArrowRight, Copy, Crown, Layers, Loader2, ShieldCheck, Tar
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
+import { usePlans } from '@/lib/use-plans';
 import { useToast } from '@/hooks/use-toast';
 import { CountUp, Delta, GlassCard, PageHead, ProgressBar, container, item } from '@/components/vertix/primitives';
 
-const TARGET_BV = 5000;
 const money = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
@@ -21,6 +21,7 @@ export default function DashboardPage() {
   const auth = useAuth();
   const { user } = useUser(auth);
   const db = useFirestore();
+  const { plans } = usePlans();
   const { toast } = useToast();
 
   const distributorRef = useMemoFirebase(() => (user && db ? doc(db, 'distributors', user.uid) : null), [db, user?.uid]);
@@ -59,7 +60,10 @@ export default function DashboardPage() {
   const leftBV = Number(distributor.leftBV || 0), rightBV = Number(distributor.rightBV || 0);
   const leftCount = Number(distributor.leftCount || 0), rightCount = Number(distributor.rightCount || 0);
   const incentive = Number(distributor.incentiveBalance || 0), shopping = Number(distributor.shoppingBalance || 0);
-  const pct = (v: number) => Math.min(100, Math.round((v / TARGET_BV) * 100));
+  // Target = the lowest active plan the leg has not reached yet (lowest plan first), or the biggest plan once all are reached.
+  const planBvs = plans.map((p) => Number(p.bv)).filter((n) => n > 0).sort((a, b) => a - b);
+  const targetFor = (v: number) => planBvs.find((bv) => bv > v) ?? planBvs[planBvs.length - 1] ?? 0;
+  const pct = (v: number) => { const t = targetFor(v); return t ? Math.min(100, Math.round((v / t) * 100)) : 0; };
   const chart = [{ side: 'Left', bv: leftBV }, { side: 'Right', bv: rightBV }];
 
   const copyRefLink = (position: 'left' | 'right') => {
@@ -153,9 +157,9 @@ export default function DashboardPage() {
           <div className="mt-5 space-y-5">
             {[{ l: 'Left', v: leftBV }, { l: 'Right', v: rightBV }].map((r) => (
               <div key={r.l}>
-                <div className="mb-2 flex justify-between text-xs"><span className="font-medium">{r.l} BV</span><span style={{ color: 'var(--vx-mute)' }}>{r.v.toLocaleString('en-IN')} / {TARGET_BV.toLocaleString('en-IN')}</span></div>
+                <div className="mb-2 flex justify-between text-xs"><span className="font-medium">{r.l} BV</span><span style={{ color: 'var(--vx-mute)' }}>{r.v.toLocaleString('en-IN')} / {targetFor(r.v).toLocaleString('en-IN')}</span></div>
                 <ProgressBar pct={pct(r.v)} />
-                <p className="mt-1.5 text-[11px]" style={{ color: 'var(--vx-mute)' }}>{Math.max(0, TARGET_BV - r.v).toLocaleString('en-IN')} BV remaining</p>
+                <p className="mt-1.5 text-[11px]" style={{ color: 'var(--vx-mute)' }}>{Math.max(0, targetFor(r.v) - r.v).toLocaleString('en-IN')} BV remaining</p>
               </div>
             ))}
           </div>
