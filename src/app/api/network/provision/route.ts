@@ -31,12 +31,10 @@ export async function POST(request: NextRequest) {
       if (!callerIsAdmin && adminDist.kycStatus !== 'verified') throw new HttpError(403, 'Complete KYC before adding members.');
       body.addedByRole = callerIsAdmin ? 'admin' : 'member';
       if (body.precheck) {
-        // Run before payment so the Admin is never charged for a duplicate email/phone or a taken slot.
-        const db0 = await getMongoDb(), em = String(body.email || '').trim().toLowerCase(), ph = String(body.phone || '').trim();
+        // Cheap checks before the member is created (duplicate email, slot taken).
+        const db0 = await getMongoDb(), em = String(body.email || '').trim().toLowerCase();
         if (!/^\S+@\S+\.\S+$/.test(em)) throw new HttpError(400, 'A valid email is required.');
-        if (!/^\+\d{8,15}$/.test(ph)) throw new HttpError(400, 'A valid phone number is required.');
         if (await db0.collection('users').findOne({ email: em })) throw new HttpError(400, 'This email is already registered.');
-        if (await db0.collection('distributors').findOne({ phone: ph })) throw new HttpError(400, 'This phone number is already registered.');
         const par: any = await db0.collection('distributors').findOne({ uid: String(body.parentId || '') });
         if (!par || !['left', 'right'].includes(body.side) || par[`${body.side}ChildId`]) throw new HttpError(400, 'That slot is not open.');
         if (!isActivated(par)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
@@ -50,7 +48,7 @@ export async function POST(request: NextRequest) {
     const registrationType = isAdminAdded ? 'admin_added' : body.registrationType === 'admin' ? 'admin' : 'referral';
     const isAdminRegistration = registrationType === 'admin';
     // Free signup: a referral registration with no payment. The member is placed in the tree but not activated until they buy a plan (see /api/network/activate).
-    const isFree = !isAdminAdded && !isAdminRegistration && !paymentOrderId;
+    const isFree = !isAdminRegistration && (isAdminAdded || !paymentOrderId);
     const packageInfo = isAdminRegistration || isFree ? null : await getPackageConfig(packageId);
     if (isAdminRegistration && email !== superAdminEmail()) throw new HttpError(403, 'Administrator access is restricted to the configured Super Admin email.');
     const db = await getMongoDb();
@@ -139,7 +137,7 @@ export async function POST(request: NextRequest) {
           leg = parent!.leg || position;
         }
         const leftReferralCode = makeCode('SJAPL-L'), rightReferralCode = makeCode('SJAPL-R'), now = new Date();
-        const distributor = { uid, name: String(body.name || token.name || 'SJAPL Member').trim(), email, phone: isFree ? null : String(body.phone || '').trim(), phoneVerifiedBy, leftReferralCode, rightReferralCode, sponsorId, parentId, position, leg, treeRootId: sponsorId || uid, leftChildId: null, rightChildId: null, packageId: isAdminRegistration ? 'admin' : isFree ? null : packageId, activatedAt: isFree ? null : now, rank: isAdminRegistration ? 'Admin' : 'Distributor', kycStatus: isAdminRegistration ? 'verified' : isAdminAdded ? 'pending' : 'none', leftCount: 0, rightCount: 0, leftBV: 0, rightBV: 0, bvBalance: isAdminRegistration || isFree ? 0 : packageInfo!.bv, commissionBvBalance: 0, convertedIncentiveBalance: 0, shoppingBalance: 0, status: 'active', registrationType, enrollmentType: isAdminAdded ? 'admin' : 'self', ...(isAdminAdded ? { addedBy: token.uid, addedByRole: body.addedByRole } : {}), createdAt: now };
+        const distributor = { uid, name: String(body.name || token.name || 'SJAPL Member').trim(), email, phone: isFree ? null : String(body.phone || '').trim(), phoneVerifiedBy, leftReferralCode, rightReferralCode, sponsorId, parentId, position, leg, treeRootId: sponsorId || uid, leftChildId: null, rightChildId: null, packageId: isAdminRegistration ? 'admin' : isFree ? null : packageId, activatedAt: isFree ? null : now, rank: isAdminRegistration ? 'Admin' : 'Distributor', kycStatus: isAdminRegistration ? 'verified' : 'none', leftCount: 0, rightCount: 0, leftBV: 0, rightBV: 0, bvBalance: isAdminRegistration || isFree ? 0 : packageInfo!.bv, commissionBvBalance: 0, convertedIncentiveBalance: 0, shoppingBalance: 0, status: 'active', registrationType, enrollmentType: isAdminAdded ? 'admin' : 'self', ...(isAdminAdded ? { addedBy: token.uid, addedByRole: body.addedByRole } : {}), createdAt: now };
         await distributors.insertOne(distributor, { session });
         if (isAdminAdded) await db.collection('users').insertOne({ uid, email, name: distributor.name, passwordHash: hashPassword(String(body.password)), role: 'user', createdAt: now, addedBy: token.uid }, { session });
         await db.collection('users').updateOne({ uid }, { $set: { uid, name: distributor.name, email, role: isAdminRegistration ? 'admin' : 'user', createdAt: now } }, { upsert: true, session });

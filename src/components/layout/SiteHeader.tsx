@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Menu, Search } from 'lucide-react';
+import { Download, Menu, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -58,7 +58,7 @@ export function SiteHeader() {
             <LanguageSwitcher className="mr-1 hidden md:inline-flex" />
             <AccountLink />
             <CartButton />
-            <Button asChild className="ml-2 hidden rounded-full px-6 md:inline-flex"><Link href="/shop">Shop now</Link></Button>
+            <Button asChild className="ml-2 hidden gap-2 rounded-full px-6 md:inline-flex"><Link href="/brochure"><Download className="h-4 w-4" />Download Brochure</Link></Button>
             <Sheet>
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu"><Menu className="w-6 h-6" /></Button>
@@ -74,6 +74,7 @@ export function SiteHeader() {
                   {NAV_LINKS.map((link) => (
                     <SheetClose asChild key={link.href}><Link href={link.href}>{link.name}</Link></SheetClose>
                   ))}
+                  <SheetClose asChild><Link href="/brochure">Download Brochure</Link></SheetClose>
                   <SheetClose asChild><Link href="/join">Join us</Link></SheetClose>
                 </nav>
               </SheetContent>

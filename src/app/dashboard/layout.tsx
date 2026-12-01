@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc, signOut } from '@/lib/app-auth';
+import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc, signOut, apiRequest } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
 import {
   LayoutDashboard, Network, User, ShieldCheck, LogOut, Package, ClipboardCheck, Sparkles, History, Globe, ShoppingBag,
@@ -33,6 +33,7 @@ const adminShared = memberNav.filter((item) => !['/dashboard/kyc', '/dashboard/w
 const adminNav: NavItem[] = [
   { name: 'Wallets & Income', short: 'Wallets', href: '/dashboard/admin/wallet', icon: WalletCards },
   { name: 'KYC Review Hub', short: 'KYC Hub', href: '/dashboard/admin/kyc', icon: Fingerprint },
+  { name: 'Payment Verification', short: 'Payments', href: '/dashboard/admin/payments', icon: ClipboardCheck },
   { name: 'Product Catalog', short: 'Products', href: '/dashboard/admin/products', icon: ShoppingBag },
   { name: 'Hero Banners', short: 'Banners', href: '/dashboard/admin/hero', icon: GalleryHorizontal },
   { name: 'Ledger Audit', short: 'Audit', href: '/dashboard/admin/transactions', icon: History },
@@ -95,6 +96,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { data: distributor } = useDoc(distributorRef);
 
   useEffect(() => { if (!loading && !user) router.push('/login'); }, [user, loading, router]);
+  // Pending QR payments waiting for the Super Admin, shown as a count on the nav item.
+  const [pendingPayments, setPendingPayments] = useState(0);
+  const adminUser = Boolean(user && (user.role === 'admin' || distributor?.rank === 'Admin'));
+  useEffect(() => {
+    if (!adminUser) return;
+    const load = () => apiRequest('/api/admin/payments').then((r) => setPendingPayments(Number(r.pending || 0))).catch(() => undefined);
+    load(); const t = setInterval(load, 60_000); return () => clearInterval(t);
+  }, [adminUser]);
 
   if (loading) return (
     <div className="flex h-screen w-screen items-center justify-center bg-background"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
@@ -106,6 +115,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const initials = String(displayName || '?').trim().slice(0, 2).toUpperCase();
   const handleSignOut = () => { signOut(auth).then(() => router.push('/login')); };
   const primary = isAdmin ? adminShared : memberNav;
+  const adminItems = adminNav.map((i) => (i.href === '/dashboard/admin/payments' && pendingPayments ? { ...i, name: `${i.name} (${pendingPayments})`, short: `${i.short} (${pendingPayments})` } : i));
   const active = activeHref(pathname, [...primary, ...(isAdmin ? adminNav : [])]);
   const adminActive = isAdmin && adminNav.some((i) => i.href === active);
   const isHome = pathname === '/dashboard';
@@ -156,7 +166,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <div className="border-b border-sidebar-border p-5"><BrandLogo href="/dashboard" tone="light" size={40} /></div>
                   <ScrollArea className="h-[calc(100%-5rem)] px-3 pb-6">
                     <SheetNav items={primary} active={active} onNavigate={() => setMenuOpen(false)} />
-                    {isAdmin && <SheetNav items={adminNav} active={active} label="Management" onNavigate={() => setMenuOpen(false)} />}
+                    {isAdmin && <SheetNav items={adminItems} active={active} label="Management" onNavigate={() => setMenuOpen(false)} />}
                     <button onClick={handleSignOut} className="mt-6 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/60"><LogOut className="h-4 w-4" />Sign out</button>
                   </ScrollArea>
                 </SheetContent>
@@ -170,7 +180,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <nav aria-label="Sidebar" className="sticky top-4 space-y-1">
                   {primary.map((item) => <SideLink key={item.href} item={item} on={active === item.href} />)}
                   <p className="px-3 pb-1 pt-5 text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: 'var(--vx-accent)' }}>Management</p>
-                  {adminNav.map((item) => <SideLink key={item.href} item={item} on={active === item.href} />)}
+                  {adminItems.map((item) => <SideLink key={item.href} item={item} on={active === item.href} />)}
                 </nav>
                 <div className="mt-auto pt-4"><button onClick={handleSignOut} className="flex w-full items-center gap-3 rounded-full px-3 py-2.5 text-sm font-medium" style={{ background: 'var(--vx-soft)' }}><LogOut className="h-4 w-4" />Sign out</button></div>
               </motion.aside>
@@ -195,7 +205,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             <main className="min-w-0 flex-1 pb-4">
               {distributor && !isAdmin && !isActivated(distributor) && pathname !== '/dashboard/activate' && pathname !== '/dashboard/kyc' && (
-                <Link href="/dashboard/activate" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"><span>Your account is not activated yet. Add your phone number, buy a plan and upload your documents to unlock your referral links.</span><span className="font-bold underline underline-offset-4">Activate now</span></Link>
+                <Link href="/dashboard/activate" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"><span>Your account is not activated yet. Add your phone number, pay for a plan by QR (verified within 12-24 hours) and upload your documents to unlock your referral links.</span><span className="font-bold underline underline-offset-4">Activate now</span></Link>
               )}
               {isHome ? children : <div className="vx-panel p-3 sm:p-5 lg:p-6">{children}</div>}
             </main>

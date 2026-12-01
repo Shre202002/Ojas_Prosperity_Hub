@@ -6,6 +6,7 @@ import { createMatchingLots } from '@/lib/matching';
 import { isActivated } from '@/lib/activation';
 import { creditDirectSponsor, rollUpBv } from '@/lib/network-activation';
 import { recordWalletTransaction, purchaseEntries } from '@/lib/wallet-transactions';
+import { resolveTarget } from '@/lib/member-target';
 
 export const runtime = 'nodejs';
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
   try {
     const token = await requireUser(request);
     const body = await request.json();
-    const uid = token.uid;
+    const uid = await resolveTarget(token.uid, body.memberId);
     const phone = String(body.phone || '').trim();
     const paymentOrderId = String(body.paymentOrderId || '');
     const packageId = String(body.packageId || '');
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
 
         const now = new Date();
         await distributors.updateOne({ uid }, { $set: { packageId, bvBalance: pkg.bv, phone, activatedAt: now, updatedAt: now } }, { session });
-        for (const entry of purchaseEntries({ userId: uid, orderId: paymentOrderId, paymentId: payment.razorpayPaymentId, packageId, priceInr: Number(payment.priceAtPurchase ?? payment.priceAtQuote ?? Number(payment.amount || 0) / 100), bv: pkg.bv, rate: payment.rateAtPurchase ?? payment.rateAtQuote, at: payment.capturedAt || now })) await recordWalletTransaction(entry, session);
+        for (const entry of purchaseEntries({ userId: uid, orderId: paymentOrderId, paymentId: payment.razorpayPaymentId ?? payment.utr, packageId, priceInr: Number(payment.priceAtPurchase ?? payment.priceAtQuote ?? Number(payment.amount || 0) / 100), bv: pkg.bv, rate: payment.rateAtPurchase ?? payment.rateAtQuote, at: payment.capturedAt || now })) await recordWalletTransaction(entry, session);
         // Signup already counted this member in the upline's team size; activation adds their BV and starts the income flows.
         await rollUpBv(db, session, me, pkg.bv);
         if (me.parentId && me.position) await createMatchingLots({ db, session, ownerIds: [me.parentId], side: me.position, sourceUserId: uid, sourceTransactionId: paymentOrderId, packageId, bvAmount: pkg.bv, createdAt: now });

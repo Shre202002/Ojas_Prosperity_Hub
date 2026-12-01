@@ -10,6 +10,12 @@ export async function ensureMongoIndexes() {
     db.collection('distributors').createIndex({ sponsorId: 1 }),
     db.collection('distributors').createIndex({ parentId: 1 }),
     db.collection('distributors').createIndex({ phone: 1 }),
+    // QR payment verification records: one live (non-rejected) record per Transaction ID, plus the admin search/sort paths.
+    db.collection('paymentVerifications').createIndex({ liveUtr: 1 }, { unique: true, partialFilterExpression: { liveUtr: { $type: 'string' } } }),
+    db.collection('paymentVerifications').createIndex({ utr: 1 }),
+    db.collection('paymentVerifications').createIndex({ memberName: 1 }),
+    db.collection('paymentVerifications').createIndex({ memberId: 1, submittedAt: -1 }),
+    db.collection('paymentVerifications').createIndex({ status: 1, submittedAt: -1 }),
     db.collection('referralCodes').createIndex({ code: 1 }, { unique: true }),
     db.collection('products').createIndex({ sku: 1 }, { unique: true, sparse: true }),
     db.collection('products').createIndex({ status: 1, createdAt: -1 }),

@@ -26,7 +26,7 @@ function MemberKyc() {
       const response = await fetch('/api/kyc/member', { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('sjapl_session_token') || ''}` }, body: form });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Upload failed.');
       toast({ title: 'KYC verified', description: `${name} is verified and can sign in.` });
-      router.push('/dashboard/network');
+      const next = params.get('next') || ''; router.push(/^\/(?!\/)/.test(next) ? next : '/dashboard/network');
     } catch (e: any) { toast({ variant: 'destructive', title: 'Upload failed', description: e.message }); setBusy(false); }
   }
 

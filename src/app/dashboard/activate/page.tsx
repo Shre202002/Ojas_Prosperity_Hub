@@ -1,24 +1,27 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { isValidPhoneNumber } from 'react-phone-number-input';
-import { CheckCircle2, CreditCard, FileCheck2, Loader2, Phone, Rocket } from 'lucide-react';
+import { CheckCircle2, Clock, CreditCard, FileCheck2, Loader2, Phone, PhoneCall, Rocket, XCircle } from 'lucide-react';
 import { useAuth, useUser, useFirestore, useDoc, useCollection, useMemoFirebase, doc, query, collection, where, apiRequest } from '@/lib/app-auth';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { useToast } from '@/hooks/use-toast';
 import { useCart } from '@/lib/cart';
 import { isPlanFilled } from '@/lib/bv-plan';
 import { isActivated } from '@/lib/activation';
-import { razorpayContact } from '@/lib/razorpay-contact';
+import { SITE } from '@/lib/site-config';
 
 const PlanPickerDialog = dynamic(() => import('@/components/store/PlanPickerDialog').then((m) => m.PlanPickerDialog), { ssr: false });
-const PAID_KEY = 'sjapl_activation_payment';
+const money = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+const localNow = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
 
 function Step({ n, done, icon: Icon, title, children }: { n: number; done: boolean; icon: typeof Phone; title: string; children: React.ReactNode }) {
   return (
@@ -32,124 +35,180 @@ function Step({ n, done, icon: Icon, title, children }: { n: number; done: boole
   );
 }
 
-export default function ActivatePage() {
+function CopyRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  const [done, setDone] = useState(false);
+  const copy = () => { navigator.clipboard?.writeText(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }).catch(() => undefined); };
+  return (
+    <div className="flex items-center justify-between gap-2 py-1.5 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 items-center gap-2"><b className={`truncate ${mono ? 'font-mono' : ''}`}>{value}</b><button type="button" onClick={copy} className="shrink-0 rounded border px-2 py-0.5 text-[11px] font-semibold">{done ? 'Copied' : 'Copy'}</button></span>
+    </div>
+  );
+}
+
+function ContactButton() {
+  if (!SITE.phone) return null;
+  return <Button asChild variant="outline" className="gap-2"><a href={`tel:${SITE.phone.replace(/\s/g, '')}`}><PhoneCall className="h-4 w-4" />Contact us · {SITE.phone}</a></Button>;
+}
+
+function ActivateContent() {
   const auth = useAuth();
   const { user } = useUser(auth);
   const db = useFirestore();
   const router = useRouter();
+  const params = useSearchParams();
   const { toast } = useToast();
   const { items, totalBv, plan: cartPlan, clear: clearCart } = useCart();
 
-  const distributorRef = useMemoFirebase(() => (user && db ? doc(db, 'distributors', user.uid) : null), [db, user?.uid]);
+  const memberId = params.get('member') || '';
+  const target = memberId || user?.uid || '';
+  const forMember = Boolean(memberId && memberId !== user?.uid);
+
+  const distributorRef = useMemoFirebase(() => (db && target ? doc(db, 'distributors', target) : null), [db, target]);
   const { data: distributor } = useDoc(distributorRef);
-  const kycQuery = useMemoFirebase(() => (db && user ? query(collection(db, 'kycSubmissions'), where('distributorId', '==', user.uid)) : null), [db, user?.uid]);
+  const kycQuery = useMemoFirebase(() => (db && target ? query(collection(db, 'kycSubmissions'), where('distributorId', '==', target)) : null), [db, target]);
   const { data: submissions } = useCollection(kycQuery, 'kyc');
   const latest: any = submissions?.[0];
   const docsDone = Boolean(latest?.idProof && latest?.addressProof && latest?.selfie);
 
   const [phone, setPhone] = useState('');
   const [packages, setPackages] = useState<any[]>([]);
+  const [settings, setSettings] = useState<any>(null);
   const [selected, setSelected] = useState<any>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [paid, setPaid] = useState<{ orderId: string; packageId: string } | null>(null);
+  const [pay, setPay] = useState<any>(undefined); // undefined = loading, null = nothing submitted yet
   const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ utr: '', amountPaid: '', paidAt: localNow(), payerName: '' });
 
-  useEffect(() => { try { const saved = JSON.parse(localStorage.getItem(PAID_KEY) || 'null'); if (saved?.orderId) setPaid(saved); const p = localStorage.getItem('sjapl_activation_phone'); if (p) setPhone(p); } catch { /* storage blocked */ } }, []);
-  useEffect(() => { try { localStorage.setItem('sjapl_activation_phone', phone); } catch { /* ignore */ } }, [phone]);
-  useEffect(() => { fetch('/api/packages').then((r) => r.json()).then((r) => setPackages(r.data || [])).catch(() => toast({ variant: 'destructive', title: 'Could not load plans' })); }, [toast]);
-  useEffect(() => { if (distributor && isActivated(distributor)) router.replace('/dashboard'); }, [distributor, router]);
+  const phoneKey = `sjapl_activation_phone_${target}`;
+  useEffect(() => { try { const p = localStorage.getItem(phoneKey); if (p) setPhone(p); } catch { /* storage blocked */ } }, [phoneKey]);
+  useEffect(() => { if (!target) return; try { localStorage.setItem(phoneKey, phone); } catch { /* ignore */ } }, [phone, phoneKey, target]);
+  useEffect(() => { fetch('/api/packages').then((r) => r.json()).then((r) => setPackages(r.data || [])).catch(() => toast({ variant: 'destructive', title: 'Could not load plans' })); fetch('/api/settings').then((r) => r.json()).then((r) => setSettings(r.data || {})).catch(() => setSettings({})); }, [toast]);
+
+  const loadPay = useCallback(() => apiRequest(`/api/payments/qr${forMember ? `?memberId=${encodeURIComponent(memberId)}` : ''}`).then((r) => setPay(r.data || null)).catch(() => setPay(null)), [forMember, memberId]);
+  useEffect(() => { if (!user) return; loadPay(); const t = setInterval(loadPay, 60_000); return () => clearInterval(t); }, [user, loadPay]);
+  useEffect(() => { if (distributor && isActivated(distributor)) router.replace(forMember ? '/dashboard/network' : '/dashboard'); }, [distributor, router, forMember]);
 
   const phoneOk = isValidPhoneNumber(phone || '');
-  const planOk = Boolean(paid);
-  const ready = phoneOk && planOk && docsDone;
+  const verified = pay?.status === 'paid';
+  const ready = phoneOk && verified && docsDone;
+  const planReady = selected && isPlanFilled(selected, totalBv);
 
-  async function payNow() {
-    if (!selected || !isPlanFilled(selected, totalBv)) return;
-    setPickerOpen(false); setBusy(true);
+  async function submitPayment() {
+    if (!planReady) return;
+    setBusy(true);
     try {
-      const order = await apiRequest('/api/network/activate/order', 'POST', { packageId: selected.id, items: items.map((i) => ({ id: i.id, qty: i.qty })) });
-      if (!order.success || !order.orderId) throw new Error(order.error || 'Payment order was not created.');
-      await new Promise<void>((resolve, reject) => {
-        const open = () => {
-          const Checkout = (window as any).Razorpay;
-          if (!Checkout) return reject(new Error('Payment checkout could not be loaded. Please try again.'));
-          new Checkout({
-            key: order.keyId, amount: order.amount, currency: order.currency, name: 'Shri Jaya Ayur Neuro', description: `${selected.name} activation`, order_id: order.orderId,
-            prefill: { name: distributor?.name, email: user?.email, ...(phoneOk ? { contact: razorpayContact(phone) } : {}) }, theme: { color: '#21c45d' },
-            handler: async (response: any) => {
-              try {
-                const v = await fetch('/api/razorpay/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(response) });
-                const r = await v.json(); if (!v.ok) throw new Error(r.error || 'Payment verification failed.');
-                resolve();
-              } catch (e) { reject(e); }
-            },
-            modal: { ondismiss: () => reject(new Error('Payment was cancelled.')) },
-          }).open();
-        };
-        if ((window as any).Razorpay) open();
-        else { const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = open; s.onerror = () => reject(new Error('Could not load Razorpay checkout.')); document.body.appendChild(s); }
-      });
-      const record = { orderId: order.orderId, packageId: selected.id };
-      setPaid(record);
-      try { localStorage.setItem(PAID_KEY, JSON.stringify(record)); } catch { /* ignore */ }
-      toast({ title: 'Payment received', description: 'Now upload your documents to finish activation.' });
-    } catch (e: any) { toast({ variant: 'destructive', title: 'Payment unsuccessful', description: e.message }); }
+      const r = await apiRequest('/api/payments/qr', 'POST', { packageId: selected.id, items: items.map((i) => ({ id: i.id, qty: i.qty })), memberId: forMember ? memberId : undefined, utr: form.utr, amountPaid: Number(form.amountPaid), paidAt: new Date(form.paidAt).toISOString(), payerName: form.payerName });
+      setPay(r.data); clearCart();
+      toast({ title: 'Payment submitted', description: 'We will verify it within 12-24 hours. You can upload your documents meanwhile.' });
+    } catch (e: any) { toast({ variant: 'destructive', title: 'Could not submit', description: e.message }); }
     finally { setBusy(false); }
   }
 
   async function activate() {
-    if (!paid) return;
+    if (!pay) return;
     setBusy(true);
     try {
-      await apiRequest('/api/network/activate', 'POST', { phone, paymentOrderId: paid.orderId, packageId: paid.packageId });
-      try { localStorage.removeItem(PAID_KEY); localStorage.removeItem('sjapl_activation_phone'); } catch { /* ignore */ }
-      clearCart();
-      toast({ title: 'Account activated', description: 'Your referral links are now unlocked.' });
-      router.push('/dashboard');
+      await apiRequest('/api/network/activate', 'POST', { phone, paymentOrderId: pay.orderId, packageId: pay.packageId, memberId: forMember ? memberId : undefined });
+      try { localStorage.removeItem(phoneKey); } catch { /* ignore */ }
+      toast({ title: 'Account activated', description: forMember ? 'The member is now active.' : 'Your referral links are now unlocked.' });
+      router.push(forMember ? '/dashboard/network' : '/dashboard');
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not activate', description: e.message }); setBusy(false); }
   }
 
-  if (!distributor) return <div className="flex min-h-[50vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  if (!distributor || pay === undefined) return <div className="flex min-h-[50vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+
+  const kycHref = forMember ? `/dashboard/kyc/member?uid=${memberId}&name=${encodeURIComponent(distributor.name || '')}&next=${encodeURIComponent(`/dashboard/activate?member=${memberId}`)}` : '/dashboard/kyc';
+  const submittedAt = pay?.submittedAt ? new Date(pay.submittedAt).toLocaleString('en-IN') : '';
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-8">
-      <div><h1 className="text-3xl font-headline font-bold">Activate your account</h1><p className="mt-1 text-sm text-muted-foreground">Enter your phone number, buy a plan and upload your documents to unlock your referral links and start earning.</p></div>
+      <div>
+        <h1 className="text-3xl font-headline font-bold">{forMember ? `Activate ${distributor.name}` : 'Activate your account'}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Enter the phone number, pay for a plan by QR and upload the documents. Payments are verified by our team within 12-24 hours; you can upload documents while you wait.</p>
+      </div>
 
-      <Step n={1} done={phoneOk} icon={Phone} title="Your phone number">
+      <Step n={1} done={phoneOk} icon={Phone} title="Phone number">
         <PhoneInput value={phone} onChange={setPhone} />
         <p className="text-xs text-muted-foreground">Up to 5 accounts can use the same number.</p>
         {phone && !phoneOk && <p className="text-xs text-destructive">Enter a valid phone number.</p>}
       </Step>
 
-      <Step n={2} done={planOk} icon={CreditCard} title="Buy a plan">
-        {planOk ? <p className="text-sm font-medium text-primary">Plan paid. You can finish the remaining steps.</p> : (
-          <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {packages.map((pkg) => (
-                <button key={pkg.id} type="button" onClick={() => { if (cartPlan?.id !== pkg.id) clearCart(); setSelected(pkg); setPickerOpen(true); }} className={`rounded-xl border-2 p-4 text-left transition ${selected?.id === pkg.id ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/30'}`}>
-                  <p className="font-bold text-primary">{pkg.name}</p>
-                  <p className="font-mono-data text-xl font-bold">₹{Number(pkg.price).toLocaleString('en-IN')}</p>
-                  <Badge variant="secondary">{pkg.bv} BV</Badge>
-                </button>
-              ))}
+      <Step n={2} done={verified} icon={CreditCard} title="Pay for your plan (QR)">
+        {verified ? <p className="text-sm font-medium text-primary">Payment verified ✓ You can continue to the next steps.</p>
+          : pay?.status === 'submitted' ? (
+            <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-100">
+              <p className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4" />Payment submitted — verification in progress</p>
+              <p className="text-sm">Transaction ID <b>{pay.utr}</b> · {money(pay.amountPaid)} · submitted {submittedAt}. Our team verifies payments within <b>12-24 hours</b>. This page updates automatically.</p>
+              <div className="flex flex-wrap items-center gap-2"><ContactButton /><span className="text-xs">Questions about your payment? Call us.</span></div>
             </div>
-            {selected && <Button type="button" variant="outline" className="w-full" onClick={() => setPickerOpen(true)}>{isPlanFilled(selected, totalBv) ? `Products selected (${totalBv} BV), edit` : `Choose products for ${selected.name}`}</Button>}
-            {selected && <PlanPickerDialog plan={selected} open={pickerOpen} onOpenChange={setPickerOpen} onConfirm={payNow} busy={busy} />}
-            <Button className="w-full gap-2" disabled={busy || !selected || !isPlanFilled(selected, totalBv)} onClick={payNow}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <><CreditCard className="h-4 w-4" />Pay securely</>}</Button>
-          </>
-        )}
+          ) : (
+            <>
+              {pay?.status === 'rejected' && <div className="flex gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><XCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>Your last payment could not be verified{pay.rejectionReason ? `: ${pay.rejectionReason}` : '.'} Please check the details and submit again, or contact us.</span></div>}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {packages.map((pkg) => (
+                  <button key={pkg.id} type="button" onClick={() => { if (cartPlan?.id !== pkg.id) clearCart(); setSelected(pkg); setPickerOpen(true); }} className={`rounded-xl border-2 p-4 text-left transition ${selected?.id === pkg.id ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/30'}`}>
+                    <p className="font-bold text-primary">{pkg.name}</p>
+                    <p className="font-mono-data text-xl font-bold">{money(pkg.price)}</p>
+                    <Badge variant="secondary">{pkg.bv} BV</Badge>
+                  </button>
+                ))}
+              </div>
+              {selected && <Button type="button" variant="outline" className="w-full" onClick={() => setPickerOpen(true)}>{planReady ? `Products selected (${totalBv} BV), edit` : `Choose products for ${selected.name}`}</Button>}
+              {selected && <PlanPickerDialog plan={selected} open={pickerOpen} onOpenChange={setPickerOpen} onConfirm={() => setPickerOpen(false)} busy={false} />}
+
+              {planReady && (
+                <div className="space-y-4 rounded-xl border p-4">
+                  <p className="font-semibold">1. Scan and pay exactly {money(selected.price)}</p>
+                  <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+                    {settings.paymentQrUrl && <img src={settings.paymentQrUrl} alt="Company payment QR code" className="h-48 w-48 shrink-0 rounded-lg border bg-white object-contain p-1" />}
+                    <div className="w-full min-w-0 text-sm">
+                      {settings.payeeName && <CopyRow label="Pay to" value={settings.payeeName} />}
+                      {settings.upiId && <CopyRow label="UPI ID" value={settings.upiId} mono />}
+                      <p className="pt-1 text-muted-foreground">Keep the Transaction ID / UTR from your payment app.</p>
+                    </div>
+                  </div>
+                  {settings.bank && (
+                    <details className="rounded-lg border p-3 text-sm">
+                      <summary className="cursor-pointer font-semibold">Or pay by bank transfer</summary>
+                      <div className="mt-2 divide-y">
+                        <CopyRow label="Account name" value={settings.payeeName} />
+                        <CopyRow label="Account number" value={settings.bank.accountNumber} mono />
+                        <CopyRow label="IFSC" value={settings.bank.ifsc} mono />
+                        <CopyRow label="Bank" value={settings.bank.bankName} />
+                        <CopyRow label="Branch" value={settings.bank.branch} />
+                        <CopyRow label="Account type" value={settings.bank.accountType} />
+                      </div>
+                      <p className="mt-2 text-xs text-muted-foreground">Pay only into this company account.</p>
+                    </details>
+                  )}
+                  <p className="font-semibold">2. Enter your payment details</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="utr">Transaction ID / UTR</Label><Input id="utr" value={form.utr} onChange={(e) => setForm({ ...form, utr: e.target.value })} placeholder="e.g. 412345678901" className="font-mono uppercase" /></div>
+                    <div className="space-y-1.5"><Label htmlFor="amt">Amount paid (₹)</Label><Input id="amt" type="number" min="0" value={form.amountPaid} onChange={(e) => setForm({ ...form, amountPaid: e.target.value })} placeholder={String(selected.price)} /></div>
+                    <div className="space-y-1.5"><Label htmlFor="when">Date & time of payment</Label><Input id="when" type="datetime-local" max={localNow()} value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} /></div>
+                    <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="payer">Paid from (name or UPI ID)</Label><Input id="payer" value={form.payerName} onChange={(e) => setForm({ ...form, payerName: e.target.value })} /></div>
+                  </div>
+                  <Button className="w-full" disabled={busy || !form.utr.trim() || !Number(form.amountPaid) || !form.payerName.trim()} onClick={submitPayment}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit payment for verification'}</Button>
+                </div>
+              )}
+            </>
+          )}
       </Step>
 
-      <Step n={3} done={docsDone} icon={FileCheck2} title="Upload KYC documents">
+      <Step n={3} done={docsDone} icon={FileCheck2} title="KYC documents">
         {docsDone ? <p className="text-sm font-medium text-primary">All 3 documents are uploaded.</p> : (
           <>
-            <p className="text-sm text-muted-foreground">ID proof, address proof and a live selfie. When you are done, come back to this page to finish.</p>
-            <Button asChild variant="outline" className="w-full"><Link href="/dashboard/kyc">Upload documents</Link></Button>
+            <p className="text-sm text-muted-foreground">ID proof, address proof and a live selfie. You can do this while your payment is being verified, then come back to this page.</p>
+            <Button asChild variant="outline" className="w-full"><Link href={kycHref}>Upload documents</Link></Button>
           </>
         )}
       </Step>
 
-      <Button size="lg" className="h-12 w-full gap-2 font-semibold" disabled={!ready || busy} onClick={activate}>{busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Rocket className="h-5 w-5" />Activate my account</>}</Button>
+      <Button size="lg" className="h-12 w-full gap-2 font-semibold" disabled={!ready || busy} onClick={activate}>{busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Rocket className="h-5 w-5" />Activate {forMember ? 'member' : 'my account'}</>}</Button>
+      {!ready && <p className="text-center text-xs text-muted-foreground">Activation unlocks once the phone number, a verified payment and all 3 documents are done.</p>}
     </div>
   );
 }
+
+export default function ActivatePage() { return <Suspense fallback={null}><ActivateContent /></Suspense>; }
