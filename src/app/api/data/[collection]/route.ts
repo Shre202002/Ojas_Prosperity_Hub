@@ -49,11 +49,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Referral code docs hold a snapshot of the owner's rank/KYC taken at creation time, which goes stale
     // (e.g. the Super Admin or a member who later passes KYC). Report the owner's live status instead.
     if (name === 'referralCodes' && docs.length) {
-      const owners = await (await collection<any>('distributors')).find({ uid: { $in: docs.map((d: any) => d.ownerId).filter(Boolean) } }, { projection: { uid: 1, rank: 1, kycStatus: 1 } }).toArray();
+      const owners = await (await collection<any>('distributors')).find({ uid: { $in: docs.map((d: any) => d.ownerId).filter(Boolean) } }, { projection: { uid: 1, rank: 1, kycStatus: 1, activatedAt: 1, packageId: 1 } }).toArray();
       const byUid = new Map(owners.map((o: any) => [o.uid, o]));
       for (const d of docs as any[]) {
         const owner = byUid.get(d.ownerId);
-        if (owner) { d.ownerRank = owner.rank; d.ownerKycStatus = owner.kycStatus; }
+        if (owner) { d.ownerRank = owner.rank; d.ownerKycStatus = owner.kycStatus; d.ownerActivated = Boolean(owner.rank === 'Admin' || owner.activatedAt || owner.packageId); }
       }
     }
     return NextResponse.json({ data: name === 'kycSubmissions' ? docs.map((d: any) => publicSubmission(d)) : PUBLIC_COLLECTIONS.has(name) ? maskDeep(docs) : docs });

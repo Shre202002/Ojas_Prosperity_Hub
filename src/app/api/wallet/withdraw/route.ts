@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isActivated } from '@/lib/activation';
 import { ObjectId } from 'mongodb';
 import { requireUser } from '@/lib/server-auth';
 import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
@@ -41,6 +42,7 @@ export async function POST(request: NextRequest) {
 
     const distributor = await (await collection<any>('distributors')).findOne({ uid: session.uid });
     if (!distributor) throw new WithdrawalError('Distributor profile not found.');
+    if (!isActivated(distributor)) throw new WithdrawalError('Activate your account before withdrawing.');
     if (distributor.rank !== 'Admin' && distributor.kycStatus !== 'verified') throw new WithdrawalError('Verified KYC is required before withdrawal.');
 
     const auto = payoutsConfigured();

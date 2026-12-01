@@ -9,6 +9,7 @@ export async function ensureMongoIndexes() {
     db.collection('distributors').createIndex({ uid: 1 }, { unique: true }),
     db.collection('distributors').createIndex({ sponsorId: 1 }),
     db.collection('distributors').createIndex({ parentId: 1 }),
+    db.collection('distributors').createIndex({ phone: 1 }),
     db.collection('referralCodes').createIndex({ code: 1 }, { unique: true }),
     db.collection('products').createIndex({ sku: 1 }, { unique: true, sparse: true }),
     db.collection('products').createIndex({ status: 1, createdAt: -1 }),

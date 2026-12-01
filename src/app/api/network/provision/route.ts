@@ -5,6 +5,8 @@ import { requireUser } from '@/lib/server-auth';
 import { getPackageConfig } from '@/lib/package-config';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { createMatchingLots } from '@/lib/matching';
+import { isActivated } from '@/lib/activation';
+import { creditDirectSponsor } from '@/lib/network-activation';
 import { hashPassword } from '@/lib/password-hash';
 import { recordWalletTransaction, purchaseEntries, directCommissionEntry } from '@/lib/wallet-transactions';
 
@@ -37,6 +39,7 @@ export async function POST(request: NextRequest) {
         if (await db0.collection('distributors').findOne({ phone: ph })) throw new HttpError(400, 'This phone number is already registered.');
         const par: any = await db0.collection('distributors').findOne({ uid: String(body.parentId || '') });
         if (!par || !['left', 'right'].includes(body.side) || par[`${body.side}ChildId`]) throw new HttpError(400, 'That slot is not open.');
+        if (!isActivated(par)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
         return NextResponse.json({ ok: true });
       }
     }
@@ -46,7 +49,9 @@ export async function POST(request: NextRequest) {
     const paymentOrderId = typeof body.paymentOrderId === 'string' ? body.paymentOrderId : '';
     const registrationType = isAdminAdded ? 'admin_added' : body.registrationType === 'admin' ? 'admin' : 'referral';
     const isAdminRegistration = registrationType === 'admin';
-    const packageInfo = isAdminRegistration ? null : await getPackageConfig(packageId);
+    // Free signup: a referral registration with no payment. The member is placed in the tree but not activated until they buy a plan (see /api/network/activate).
+    const isFree = !isAdminAdded && !isAdminRegistration && !paymentOrderId;
+    const packageInfo = isAdminRegistration || isFree ? null : await getPackageConfig(packageId);
     if (isAdminRegistration && email !== superAdminEmail()) throw new HttpError(403, 'Administrator access is restricted to the configured Super Admin email.');
     const db = await getMongoDb();
     const session = (await getMongoClient()).startSession();
@@ -69,9 +74,9 @@ export async function POST(request: NextRequest) {
           if (String(body.password || '').length < 6) throw new HttpError(400, 'Password must be at least 6 characters.');
           if (await db.collection('users').findOne({ email }, { session })) throw new HttpError(400, 'This email is already registered.');
         }
-        if (!isAdminRegistration && !packageInfo) throw new Error('A valid package is required.');
+        if (!isAdminRegistration && !isFree && !packageInfo) throw new Error('A valid package is required.');
         let payment: any = null;
-        if (!isAdminRegistration) {
+        if (!isAdminRegistration && !isFree) {
           if (!paymentOrderId) throw new Error('A verified payment is required.');
           payment = await db.collection('transactions').findOne({ _id: paymentOrderId }, { session });
           if (!payment || payment.status !== 'paid') throw new Error('Payment has not been verified.');
@@ -80,7 +85,7 @@ export async function POST(request: NextRequest) {
           if (isAdminAdded && payment.enrolledBy !== token.uid) throw new HttpError(400, 'This payment was not made by you.');
         }
         let phoneVerifiedBy: 'sms' | 'email' | 'admin' | null = null;
-        if (!isAdminRegistration) {
+        if (!isAdminRegistration && !isFree) {
           const phone = String(body.phone || '').trim();
           if (!/^\+\d{8,15}$/.test(phone)) throw new HttpError(400, 'A valid phone number is required.');
           if (await distributors.findOne({ phone }, { session })) throw new HttpError(400, 'This phone number is already registered.');
@@ -102,6 +107,7 @@ export async function POST(request: NextRequest) {
           parent = await distributors.findOne({ uid: body.parentId }, { session });
           if (!parent) throw new HttpError(400, 'Placement member not found.');
           if (parent[`${side}ChildId`]) throw new HttpError(400, 'That slot is no longer open.');
+          if (!isActivated(parent)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
           let up: any = parent, hops = 0;
           while (up && up.uid !== token.uid && up.parentId && hops++ < 5000) up = await distributors.findOne({ uid: up.parentId }, { session });
           if (!up || up.uid !== token.uid) throw new HttpError(400, 'Placement member is not in your tree.');
@@ -110,7 +116,7 @@ export async function POST(request: NextRequest) {
           const referral = await db.collection('referralCodes').findOne({ code: String(body.sponsorCode || '').trim().toUpperCase().replace(/^OJAS-/, 'SJAPL-') }, { session });
           if (!referral?.ownerId || !['left', 'right'].includes(referral.position)) throw new Error('A valid referral code is required.');
           const sponsor = await distributors.findOne({ uid: referral.ownerId }, { session });
-          if (!sponsor || (sponsor.rank !== 'Admin' && sponsor.kycStatus !== 'verified')) throw new HttpError(400, 'This sponsor must complete KYC before referring new members.');
+          if (!sponsor || !isActivated(sponsor)) throw new HttpError(400, 'This sponsor must activate their account before referring new members.');
           sponsorId = referral.ownerId; position = referral.position;
           // Admin may start placement from any member, but only inside the leg the referral code belongs to.
           let candidateId = sponsorId;
@@ -118,6 +124,7 @@ export async function POST(request: NextRequest) {
           if (under && under !== sponsorId) {
             const target = await distributors.findOne({ uid: under }, { session });
             if (sponsor.rank !== 'Admin' || !target || target.leg !== position) throw new Error('Placement member not found on this referral leg.');
+            if (!isActivated(target)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
             candidateId = under;
           }
           // Outer-leg spillover: left goes left-to-left, right goes right-to-right.
@@ -132,40 +139,28 @@ export async function POST(request: NextRequest) {
           leg = parent!.leg || position;
         }
         const leftReferralCode = makeCode('SJAPL-L'), rightReferralCode = makeCode('SJAPL-R'), now = new Date();
-        const distributor = { uid, name: String(body.name || token.name || 'SJAPL Member').trim(), email, phone: String(body.phone || '').trim(), phoneVerifiedBy, leftReferralCode, rightReferralCode, sponsorId, parentId, position, leg, treeRootId: sponsorId || uid, leftChildId: null, rightChildId: null, packageId: isAdminRegistration ? 'admin' : packageId, rank: isAdminRegistration ? 'Admin' : 'Distributor', kycStatus: isAdminRegistration ? 'verified' : isAdminAdded ? 'pending' : 'none', leftCount: 0, rightCount: 0, leftBV: 0, rightBV: 0, bvBalance: isAdminRegistration ? 0 : packageInfo!.bv, commissionBvBalance: 0, convertedIncentiveBalance: 0, shoppingBalance: 0, status: 'active', registrationType, enrollmentType: isAdminAdded ? 'admin' : 'self', ...(isAdminAdded ? { addedBy: token.uid, addedByRole: body.addedByRole } : {}), createdAt: now };
+        const distributor = { uid, name: String(body.name || token.name || 'SJAPL Member').trim(), email, phone: isFree ? null : String(body.phone || '').trim(), phoneVerifiedBy, leftReferralCode, rightReferralCode, sponsorId, parentId, position, leg, treeRootId: sponsorId || uid, leftChildId: null, rightChildId: null, packageId: isAdminRegistration ? 'admin' : isFree ? null : packageId, activatedAt: isFree ? null : now, rank: isAdminRegistration ? 'Admin' : 'Distributor', kycStatus: isAdminRegistration ? 'verified' : isAdminAdded ? 'pending' : 'none', leftCount: 0, rightCount: 0, leftBV: 0, rightBV: 0, bvBalance: isAdminRegistration || isFree ? 0 : packageInfo!.bv, commissionBvBalance: 0, convertedIncentiveBalance: 0, shoppingBalance: 0, status: 'active', registrationType, enrollmentType: isAdminAdded ? 'admin' : 'self', ...(isAdminAdded ? { addedBy: token.uid, addedByRole: body.addedByRole } : {}), createdAt: now };
         await distributors.insertOne(distributor, { session });
         if (isAdminAdded) await db.collection('users').insertOne({ uid, email, name: distributor.name, passwordHash: hashPassword(String(body.password)), role: 'user', createdAt: now, addedBy: token.uid }, { session });
         await db.collection('users').updateOne({ uid }, { $set: { uid, name: distributor.name, email, role: isAdminRegistration ? 'admin' : 'user', createdAt: now } }, { upsert: true, session });
         await db.collection('referralCodes').insertMany([{ code: leftReferralCode, ownerId: uid, ownerName: distributor.name, ownerKycStatus: distributor.kycStatus, ownerRank: distributor.rank, treeRootId: distributor.treeRootId, position: 'left' }, { code: rightReferralCode, ownerId: uid, ownerName: distributor.name, ownerKycStatus: distributor.kycStatus, ownerRank: distributor.rank, treeRootId: distributor.treeRootId, position: 'right' }], { session });
-        if (!isAdminRegistration) {
+        if (!isAdminRegistration && !isFree) {
           await db.collection('transactions').updateOne({ _id: paymentOrderId, distributorId: { $in: [null, uid] } }, { $set: { distributorId: uid, updatedAt: now } }, { session });
           for (const entry of purchaseEntries({ userId: uid, orderId: paymentOrderId, paymentId: payment?.razorpayPaymentId, packageId, priceInr: Number(payment?.priceAtPurchase ?? payment?.priceAtQuote ?? Number(payment?.amount || 0) / 100), bv: packageInfo!.bv, rate: payment?.rateAtPurchase ?? payment?.rateAtQuote, at: payment?.capturedAt || now })) await recordWalletTransaction(entry, session);
         }
         if (parentId && position) {
-          const update = await distributors.updateOne({ uid: parentId, [`${position}ChildId`]: { $in: [null, undefined] } }, { $set: { [`${position}ChildId`]: uid }, $inc: { [`${position}Count`]: 1, [`${position}BV`]: packageInfo!.bv } }, { session });
+          const update = await distributors.updateOne({ uid: parentId, [`${position}ChildId`]: { $in: [null, undefined] } }, { $set: { [`${position}ChildId`]: uid }, $inc: { [`${position}Count`]: 1, [`${position}BV`]: packageInfo?.bv ?? 0 } }, { session });
           if (!update.modifiedCount) throw new Error('Placement slot is no longer available.');
           // Team counts and BV roll up the whole upline; each ancestor gets it on the side the branch hangs from.
           let node = parent;
           while (node?.parentId && node.position) {
-            await distributors.updateOne({ uid: node.parentId }, { $inc: { [`${node.position}Count`]: 1, [`${node.position}BV`]: packageInfo!.bv } }, { session });
+            await distributors.updateOne({ uid: node.parentId }, { $inc: { [`${node.position}Count`]: 1, [`${node.position}BV`]: packageInfo?.bv ?? 0 } }, { session });
             node = await distributors.findOne({ uid: node.parentId }, { session });
           }
           // Matching income belongs to the immediate placement parent only.
-          await createMatchingLots({ db, session, ownerIds: [parentId], side: position, sourceUserId: uid, sourceTransactionId: paymentOrderId, packageId, bvAmount: packageInfo!.bv, createdAt: now });
+          if (!isFree) await createMatchingLots({ db, session, ownerIds: [parentId], side: position, sourceUserId: uid, sourceTransactionId: paymentOrderId, packageId, bvAmount: packageInfo!.bv, createdAt: now });
         }
-        if (!isAdminRegistration && sponsorId) {
-          const commissionKey = `${paymentOrderId}:direct-sponsor`;
-          const existingCommission = await db.collection('commissions').findOne({ commissionKey }, { session });
-          if (!existingCommission) {
-            const commissionBV = packageInfo!.bv * 0.1;
-            const rateAtEarn = Number(packageInfo!.bvRate || 1);
-            const commissionAmount = commissionBV * rateAtEarn;
-            await db.collection('distributors').updateOne({ uid: sponsorId }, { $inc: { commissionBvBalance: commissionBV }, $set: { updatedAt: now } }, { session });
-            await db.collection('commissions').insertOne({ commissionKey, commissionType: 'direct_sponsor', beneficiaryId: sponsorId, sourceUserId: uid, paymentOrderId, packageId, bv: commissionBV, bvAmount: commissionBV, commissionRate: 0.1, rateAtEarn, commissionAmount, status: 'credited', createdAt: now }, { session });
-            await recordWalletTransaction(directCommissionEntry({ beneficiaryId: sponsorId, buyerId: uid, commissionKey, bv: commissionBV, rate: rateAtEarn, amountInr: commissionAmount, packageId, orderId: paymentOrderId, at: now }), session);
-            await appendCompanyLedger({ entryType: 'commission_payout', direction: 'debit', amount: commissionAmount, referenceCollection: 'commissions', referenceId: commissionKey, userId: sponsorId, packageId, bv: commissionBV, description: `Commission payout for ${packageId}` }, session);
-          }
-        }
+        if (!isAdminRegistration && !isFree && sponsorId) await creditDirectSponsor({ db, session, sponsorId, buyerId: uid, paymentOrderId, packageId, bv: packageInfo!.bv, bvRate: Number(packageInfo!.bvRate || 1), now });
         result = { uid, leftReferralCode, rightReferralCode, alreadyProvisioned: false };
       });
       return NextResponse.json(result);

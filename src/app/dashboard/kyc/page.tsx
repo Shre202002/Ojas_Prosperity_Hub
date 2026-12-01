@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useAuth, useUser, useFirestore, useDoc, useCollection, useMemoFirebase, doc, query, collection, where } from '@/lib/app-auth';
+import Link from 'next/link';
+import { isActivated } from '@/lib/activation';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -125,7 +127,7 @@ export default function KYCPage() {
 
   const status = justSubmitted ? 'pending' : latestSubmission?.status;
   if (status === 'verified' || status === 'pending') {
-    return <div className="mx-auto max-w-4xl py-8"><KycStatusCard status={justSubmitted ? 'submitted' : status} /></div>;
+    return <div className="mx-auto max-w-4xl space-y-4 py-8"><KycStatusCard status={justSubmitted ? 'submitted' : status} />{!isActivated(distributor) && <p className="text-center"><Link href="/dashboard/activate" className="font-semibold text-primary underline underline-offset-4">Continue activating your account</Link></p>}</div>;
   }
 
   const idMeta = ID_TYPES.find((t) => t.value === formData.idType);

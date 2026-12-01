@@ -6,6 +6,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { UserPlus, ChevronDown, ChevronUp, PlusCircle, Crown, Link2, ShieldCheck, Shuffle, Minus, Plus, Maximize2, ChevronsDownUp, ChevronsUpDown, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isActivated } from '@/lib/activation';
 import { AddMemberDialog, type OpenSlot } from './AddMemberDialog';
 
 // Admin referral codes per leg; when set, each member gets a "join under" link.
@@ -55,6 +56,7 @@ export function TreeLegend({ className }: { className?: string }) {
           {SOURCE[key].legend}
         </span>
       ))}
+      <span className="flex items-center gap-2 font-medium text-red-600"><i className="h-3 w-3 rounded-full bg-red-500" />Registered, not activated yet</span>
       <span className="flex items-center gap-2 font-medium text-muted-foreground"><Shuffle className="h-3.5 w-3.5" />Placed under a different member than the sponsor</span>
     </div>
   );
@@ -82,14 +84,15 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
   if (!node) return null;
 
   const source: Source = !node.sponsorId || node.rank === 'Admin' ? 'root' : sponsor?.rank === 'Admin' ? 'admin' : 'member';
-  const meta = SOURCE[source];
+  const activated = isActivated(node);
+  const meta = activated ? SOURCE[source] : { ...SOURCE[source], color: '#dc2626' };
   const spillover = Boolean(node.sponsorId && node.parentId && node.sponsorId !== node.parentId);
   const downline = Number(node.leftCount || 0) + Number(node.rightCount || 0);
   const hasChildren = Boolean(node.leftChildId || node.rightChildId);
   const kyc = String(node.kycStatus || 'none');
 
   // New members can only extend this member's own leg: left-leg members grow left, right-leg members grow right.
-  const joinCode = node.leg === 'left' ? joinCodes?.left : node.leg === 'right' ? joinCodes?.right : undefined;
+  const joinCode = !activated ? undefined : node.leg === 'left' ? joinCodes?.left : node.leg === 'right' ? joinCodes?.right : undefined;
   const copyJoinLink = () => {
     navigator.clipboard.writeText(`${window.location.origin}/register?ref=${joinCode}&under=${node.uid}`);
     toast({ title: 'Join link copied', description: `New member will be placed on the ${node.leg} side below ${node.name}.` });
@@ -100,7 +103,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
   return (
     <li style={style}>
       <div
-        className={cn('gt-card relative w-56 overflow-hidden rounded-2xl border bg-card shadow-sm', node.status === 'inactive' && 'opacity-60')}
+        className={cn('gt-card relative w-56 overflow-hidden rounded-2xl border bg-card shadow-sm', node.status === 'inactive' && 'opacity-60', !activated && 'border-red-400 bg-red-50 dark:bg-red-950/30')}
         style={{ borderColor: `color-mix(in srgb, ${meta.color} 45%, transparent)` }}
       >
         <div className="h-1.5 w-full" style={{ background: meta.color }} />
@@ -124,6 +127,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
             <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: `color-mix(in srgb, ${meta.color} 16%, transparent)`, color: meta.color }}>
               <meta.icon className="h-3 w-3" />{meta.label}
             </span>
+            {!activated && <span className="inline-flex items-center rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold text-white" title="Registered but has not bought a plan or uploaded documents">Not activated</span>}
             {spillover && <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground" title="Placed below a different member than the sponsor"><Shuffle className="h-3 w-3" />Spillover</span>}
           </div>
 
@@ -151,10 +155,10 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
         </div>
       </div>
 
-      {((isExpanded && hasChildren) || (!hasChildren && addSlot)) && (
+      {((isExpanded && hasChildren) || (!hasChildren && addSlot && activated)) && (
         <ul>
-          {node.leftChildId ? <TreeNode id={node.leftChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Left" onAdd={addSlot ? () => addSlot(node.uid, node.name, 'left') : undefined} />}
-          {node.rightChildId ? <TreeNode id={node.rightChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Right" onAdd={addSlot ? () => addSlot(node.uid, node.name, 'right') : undefined} />}
+          {node.leftChildId ? <TreeNode id={node.leftChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Left" onAdd={addSlot && activated ? () => addSlot(node.uid, node.name, 'left') : undefined} />}
+          {node.rightChildId ? <TreeNode id={node.rightChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Right" onAdd={addSlot && activated ? () => addSlot(node.uid, node.name, 'right') : undefined} />}
         </ul>
       )}
     </li>

@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc } from '@/lib/app-auth';
+import { isActivated } from '@/lib/activation';
 import { GenealogyTree } from '@/components/network/GenealogyTree';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Search, Info } from 'lucide-react';
@@ -43,7 +44,7 @@ export default function NetworkPage() {
 
       <div className="bg-card px-6 py-3 rounded-2xl border flex items-center gap-3 text-sm font-medium text-muted-foreground shadow-sm w-fit">
         <Info className="w-4 h-4 text-primary" />
-        <span>Node expansion is restricted to your own downline.{me?.kycStatus === 'verified' ? ' Click an open slot to add a member.' : ''}</span>
+        <span>Node expansion is restricted to your own downline.{isActivated(me) ? ' Click an open slot to add a member.' : ''}</span>
       </div>
 
       <Card className="border-none shadow-xl bg-card/50 backdrop-blur-md overflow-hidden">
@@ -52,7 +53,7 @@ export default function NetworkPage() {
           <CardDescription>Your left and right legs, with team counts on each side.</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          <GenealogyTree rootId={user.uid} addMemberAs={me?.kycStatus === 'verified' ? user.uid : undefined} />
+          <GenealogyTree rootId={user.uid} addMemberAs={isActivated(me) ? user.uid : undefined} />
         </CardContent>
       </Card>
     </div>

@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { AlertCircle, ArrowRight, Copy, Crown, Layers, Loader2, ShieldCheck, Target, TrendingUp, Trophy, UserPlus, Users, Wallet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc } from '@/lib/app-auth';
+import { isActivated } from '@/lib/activation';
 import { useToast } from '@/hooks/use-toast';
 import { CountUp, Delta, GlassCard, PageHead, ProgressBar, container, item } from '@/components/vertix/primitives';
 
@@ -25,15 +25,6 @@ export default function DashboardPage() {
 
   const distributorRef = useMemoFirebase(() => (user && db ? doc(db, 'distributors', user.uid) : null), [db, user?.uid]);
   const { data: distributor, loading, error } = useDoc(distributorRef);
-
-  useEffect(() => {
-    if (!user) return;
-    user.getIdToken().then((token) => fetch('/api/network/provision', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ email: user.email, name: user.displayName }),
-    })).catch((provisionError) => { console.error('Referral link repair failed:', provisionError); });
-  }, [user?.uid]);
 
   if (loading) return (
     <Centered>
@@ -172,10 +163,10 @@ export default function DashboardPage() {
 
         <GlassCard className="xl:col-span-1">
           <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Your Branch Links</h3><Layers className="h-4 w-4" style={{ color: 'var(--vx-accent)' }} /></div>
-          {!isAdmin && kyc !== 'verified' ? (
+          {!isAdmin && !isActivated(distributor) ? (
             <p className="mt-4 text-sm" style={{ color: 'var(--vx-mute)' }}>
-              Complete KYC to activate your referral links{kyc === 'pending' ? ' (your documents are under review)' : ''}.{' '}
-              {kyc !== 'pending' && <Link href="/dashboard/kyc" className="font-semibold underline underline-offset-4" style={{ color: 'var(--vx-accent)' }}>Submit KYC</Link>}
+              Activate your account (phone number, plan and documents) to unlock your referral links.{' '}
+              <Link href="/dashboard/activate" className="font-semibold underline underline-offset-4" style={{ color: 'var(--vx-accent)' }}>Activate now</Link>
             </p>
           ) : (
             <div className="mt-4 space-y-3">

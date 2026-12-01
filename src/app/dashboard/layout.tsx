@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc, signOut } from '@/lib/app-auth';
+import { isActivated } from '@/lib/activation';
 import {
   LayoutDashboard, Network, User, ShieldCheck, LogOut, Package, ClipboardCheck, Sparkles, History, Globe, ShoppingBag,
   Fingerprint, WalletCards, Menu, Loader2, GalleryHorizontal, Moon, Sun, ChevronDown, type LucideIcon,
@@ -193,6 +194,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             )}
 
             <main className="min-w-0 flex-1 pb-4">
+              {distributor && !isAdmin && !isActivated(distributor) && pathname !== '/dashboard/activate' && pathname !== '/dashboard/kyc' && (
+                <Link href="/dashboard/activate" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"><span>Your account is not activated yet. Add your phone number, buy a plan and upload your documents to unlock your referral links.</span><span className="font-bold underline underline-offset-4">Activate now</span></Link>
+              )}
               {isHome ? children : <div className="vx-panel p-3 sm:p-5 lg:p-6">{children}</div>}
             </main>
           </div>
