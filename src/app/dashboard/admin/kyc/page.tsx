@@ -1,5 +1,6 @@
 'use client';
 
+import { readJson, shrinkImage } from '@/lib/upload-utils';
 import { useEffect, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -37,12 +38,13 @@ export default function AdminKYCReviewHub() {
   }, [toast]);
 
   async function upload(row: KycRow, event: React.ChangeEvent<HTMLInputElement>, type: 'idProof' | 'addressProof' | 'selfie') {
-    const file = event.target.files?.[0]; if (!file) return;
+    const picked = event.target.files?.[0]; if (!picked) return;
+    const file = await shrinkImage(picked);
     setWorking(row.distributor.uid);
     try {
       const form = new FormData(); form.append('distributorId', row.distributor.uid); form.append(type, file);
       const response = await fetch('/api/admin/kyc', { method: 'POST', headers: { Authorization: `Bearer ${token()}` }, body: form });
-      const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Upload failed.');
+      const result = await readJson(response); if (!response.ok) throw new Error(result.error || 'Upload failed.');
       await load(); toast({ title: 'Document uploaded', description: 'The member is now pending review.' });
     } catch (error: any) { toast({ variant: 'destructive', title: 'Upload failed', description: error.message }); }
     finally { setWorking(null); event.target.value = ''; }

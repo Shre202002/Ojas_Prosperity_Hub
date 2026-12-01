@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { isValidPhoneNumber } from 'react-phone-number-input';
-import { CheckCircle2, Clock, CreditCard, FileCheck2, Loader2, Phone, PhoneCall, Rocket, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, CreditCard, FileCheck2, Loader2, MessageCircle, Phone, PhoneCall, Rocket, XCircle } from 'lucide-react';
 import { useAuth, useUser, useFirestore, useDoc, useCollection, useMemoFirebase, doc, query, collection, where, apiRequest } from '@/lib/app-auth';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useCart } from '@/lib/cart';
 import { isPlanFilled } from '@/lib/bv-plan';
 import { isActivated } from '@/lib/activation';
-import { SITE } from '@/lib/site-config';
+import { SITE, whatsappLink } from '@/lib/site-config';
 import { useCompanyPayment, useCompanyQr } from '@/lib/use-company-qr';
 
 const PlanPickerDialog = dynamic(() => import('@/components/store/PlanPickerDialog').then((m) => m.PlanPickerDialog), { ssr: false });
@@ -47,9 +47,16 @@ function CopyRow({ label, value, mono }: { label: string; value: string; mono?: 
   );
 }
 
-function ContactButton() {
-  if (!SITE.phone) return null;
-  return <Button asChild variant="outline" className="gap-2"><a href={`tel:${SITE.phone.replace(/\s/g, '')}`}><PhoneCall className="h-4 w-4" />Contact us · {SITE.phone}</a></Button>;
+/** Separate "Contact us" button (WhatsApp chat with a prefilled message) plus a Call button; each shows only if its number is configured. */
+function ContactUs({ txn }: { txn?: string }) {
+  const wa = whatsappLink(`Hello, I need help with my activation payment${txn ? ` (Transaction ID ${txn})` : ''}.`);
+  if (!wa && !SITE.phone) return null;
+  return (
+    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+      {wa && <Button asChild className="h-11 gap-2 bg-emerald-600 text-white hover:bg-emerald-700"><a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" />Contact us</a></Button>}
+      {SITE.phone && <Button asChild variant="outline" className="h-11 gap-2"><a href={`tel:${SITE.phone.replace(/\s/g, '')}`}><PhoneCall className="h-4 w-4" />Call {SITE.phone}</a></Button>}
+    </div>
+  );
 }
 
 function ActivateContent() {
@@ -143,11 +150,12 @@ function ActivateContent() {
             <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-100">
               <p className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4" />Payment submitted — verification in progress</p>
               <p className="text-sm">Transaction ID <b>{pay.utr}</b> · {money(pay.amountPaid)} · submitted {submittedAt}. Our team verifies payments within <b>12-24 hours</b>. This page updates automatically.</p>
-              <div className="flex flex-wrap items-center gap-2"><ContactButton /><span className="text-xs">Questions about your payment? Call us.</span></div>
+              <div className="space-y-2"><p className="text-xs">Questions about your payment? Contact us.</p><ContactUs txn={pay.utr} /></div>
             </div>
           ) : (
             <>
               {pay?.status === 'rejected' && <div className="flex gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><XCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>Your last payment could not be verified{pay.rejectionReason ? `: ${pay.rejectionReason}` : '.'} Please check the details and submit again, or contact us.</span></div>}
+              {pay?.status === 'rejected' && <ContactUs txn={pay.utr} />}
               <div className="grid gap-3 sm:grid-cols-2">
                 {packages.map((pkg) => (
                   <button key={pkg.id} type="button" onClick={() => { if (cartPlan?.id !== pkg.id) clearCart(); setSelected(pkg); setPickerOpen(true); }} className={`rounded-xl border-2 p-4 text-left transition ${selected?.id === pkg.id ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/30'}`}>
@@ -168,6 +176,7 @@ function ActivateContent() {
                     <div className="w-full min-w-0 text-sm">
                       {pay_to?.upiId && <CopyRow label="UPI ID" value={pay_to.upiId} mono />}
                       <p className="pt-1 text-muted-foreground">Keep the Transaction ID / UTR from your payment app.</p>
+                      {qrFailed && <div className="pt-2"><ContactUs /></div>}
                     </div>
                   </div>
                   {pay_to && pay_to.bank.accountNumber && (

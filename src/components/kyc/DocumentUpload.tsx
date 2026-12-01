@@ -1,5 +1,6 @@
 'use client';
 
+import { shrinkImage } from '@/lib/upload-utils';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Camera, FileText, RefreshCw, Trash2, UploadCloud } from 'lucide-react';
 import { fileProblem } from '@/lib/kyc-rules';
@@ -33,11 +34,11 @@ export function DocumentUpload({ title, variant = 'document', file, onFile }: Pr
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const accepts = (candidate: File | undefined | null) => {
+  const accepts = async (candidate: File | undefined | null) => {
     if (!candidate) return;
     const problem = fileProblem(candidate, selfie);
     setError(problem || '');
-    if (!problem) onFile(candidate);
+    if (!problem) onFile(await shrinkImage(candidate)); // photos are shrunk so the upload stays under the host's 4.5 MB request limit
   };
 
   if (file) {

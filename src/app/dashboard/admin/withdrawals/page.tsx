@@ -1,5 +1,6 @@
 'use client';
 
+import { readJson, shrinkImage } from '@/lib/upload-utils';
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
 import { apiRequest } from '@/lib/app-auth';
@@ -47,7 +48,7 @@ export default function AdminWithdrawalsPage() {
     try {
       const form = new FormData(); form.append('id', payFor._id); form.append('transactionId', txn); form.append('note', note); if (proof) form.append('proof', proof);
       const res = await fetch('/api/admin/withdrawals/pay', { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('sjapl_session_token') || ''}` }, body: form });
-      const result = await res.json(); if (!res.ok) throw new Error(result.error || 'Could not mark as paid.');
+      const result = await readJson(res); if (!res.ok) throw new Error(result.error || 'Could not mark as paid.');
       setPayFor(null); await load(); toast({ title: 'Marked as paid', description: 'The member has been notified.' });
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not mark as paid', description: e.message }); }
     finally { setWorking(''); }
@@ -98,7 +99,7 @@ export default function AdminWithdrawalsPage() {
           <DialogHeader><DialogTitle>Mark transfer as paid</DialogTitle><DialogDescription>{payFor ? `${inr(payFor.amount)} to ${payFor.member?.name || payFor.userId}` : ''}</DialogDescription></DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5"><Label htmlFor="p-txn">Transaction ID / UTR</Label><Input id="p-txn" value={txn} onChange={(e) => setTxn(e.target.value)} className="font-mono" /></div>
-            <div className="space-y-1.5"><Label htmlFor="p-proof">Transfer screenshot (optional)</Label><Input id="p-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setProof(e.target.files?.[0] || null)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="p-proof">Transfer screenshot (optional)</Label><Input id="p-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={async (e) => { const picked = e.target.files?.[0]; setProof(picked ? await shrinkImage(picked) : null); }} /></div>
             <div className="space-y-1.5"><Label htmlFor="p-note">Note (optional)</Label><Input id="p-note" value={note} onChange={(e) => setNote(e.target.value)} /></div>
             <Button className="w-full" disabled={txn.trim().length < 4 || Boolean(working)} onClick={markPaid}>{working ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm paid and notify member'}</Button>
           </div>

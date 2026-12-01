@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_TOTAL_UPLOAD_BYTES, readJson, tooLargeMessage, totalBytes } from '@/lib/upload-utils';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth, useUser, useFirestore, useDoc, useCollection, useMemoFirebase, doc, query, collection, where } from '@/lib/app-auth';
 import Link from 'next/link';
@@ -95,8 +96,9 @@ export default function KYCPage() {
       if (files.idProof) body.append('idProof', files.idProof);
       if (addrFile) body.append('addressProof', addrFile);
       if (files.selfie) body.append('selfie', files.selfie);
+      if (totalBytes([files.idProof, addrFile, files.selfie]) > MAX_TOTAL_UPLOAD_BYTES) throw new Error(tooLargeMessage);
       const response = await fetch('/api/kyc', { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('sjapl_session_token') || ''}` }, body });
-      const result = await response.json();
+      const result = await readJson(response);
       if (!response.ok) throw new Error(result.error || 'KYC submission failed.');
       try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
       setFiles({ idProof: null, addressProof: null, selfie: null });
