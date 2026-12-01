@@ -5,6 +5,7 @@ import { isActivated } from '@/lib/activation';
 import { buildPlanQuote } from '@/lib/plan-quote';
 import { resolveTarget } from '@/lib/member-target';
 import { reserveStock } from '@/lib/stock';
+import { notifyAdmins } from '@/lib/notifications';
 
 export const runtime = 'nodejs';
 const fail = (error: any, fallback: string) => NextResponse.json({ error: error?.message || fallback }, { status: /Authentication/.test(error?.message || '') ? 401 : /only act/.test(error?.message || '') ? 403 : 400 });
@@ -66,6 +67,7 @@ export async function POST(request: NextRequest) {
     } catch (e: any) {
       throw e?.code === 11000 ? new Error('This Transaction ID has already been submitted.') : e;
     } finally { await session.endSession(); }
+    await notifyAdmins({ type: 'payment_submitted', title: 'New payment to verify', body: `${member.name || 'A member'} submitted ₹${Number(amountPaid).toLocaleString('en-IN')} (Transaction ID ${utr}).`, link: '/dashboard/admin/payments' });
     return NextResponse.json({ data: publicView(doc) });
   } catch (error) { return fail(error, 'Could not submit the payment.'); }
 }

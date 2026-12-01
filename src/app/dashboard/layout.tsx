@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import '@/components/vertix/vertix.css';
 
-type NavItem = { name: string; short: string; href: string; icon: LucideIcon };
+type NavItem = { name: string; short: string; href: string; icon: LucideIcon; badge?: number };
 
 const memberNav: NavItem[] = [
   { name: 'Dashboard', short: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -59,7 +59,7 @@ function SheetNav({ items, active, label, onNavigate }: { items: NavItem[]; acti
       {items.map((item) => (
         <Link key={item.href} href={item.href} onClick={onNavigate} aria-current={active === item.href ? 'page' : undefined}
           className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${active === item.href ? 'bg-sidebar-accent text-sidebar-accent-foreground ring-1 ring-sidebar-primary/40' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/60'}`}>
-          <item.icon className="h-4 w-4 shrink-0" /><span className="truncate">{item.name}</span>
+          <item.icon className="h-4 w-4 shrink-0" /><span className="truncate">{item.name}</span>{!!item.badge && <span className="ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white shadow-[0_0_0_3px_rgba(220,38,38,0.25)]" aria-label={`${item.badge} waiting`}>{item.badge}</span>}
         </Link>
       ))}
     </div>
@@ -72,6 +72,7 @@ function SideLink({ item, on }: { item: NavItem; on: boolean }) {
       {on && <motion.span data-vx-motion layoutId="vx-side" className="absolute inset-0 rounded-full" style={{ background: 'var(--vx-on)' }} transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
       <item.icon className="relative h-4 w-4 shrink-0" style={{ color: on ? 'var(--vx-on-fg)' : 'var(--vx-ink)' }} />
       <span className="relative truncate" style={{ color: on ? 'var(--vx-on-fg)' : 'var(--vx-ink)', opacity: on ? 1 : 0.8 }}>{item.name}</span>
+      {!!item.badge && <span className="relative ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white shadow-[0_0_0_3px_rgba(220,38,38,0.25)]" aria-label={`${item.badge} waiting`}>{item.badge}</span>}
     </Link>
   );
 }
@@ -100,10 +101,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Pending QR payments waiting for the Super Admin, shown as a count on the nav item.
   const [pendingPayments, setPendingPayments] = useState(0);
   const [pendingTransfers, setPendingTransfers] = useState(0);
+  const [pendingKyc, setPendingKyc] = useState(0);
   const adminUser = Boolean(user && (user.role === 'admin' || distributor?.rank === 'Admin'));
   useEffect(() => {
     if (!adminUser) return;
-    const load = () => { apiRequest('/api/admin/payments').then((r) => setPendingPayments(Number(r.pending || 0))).catch(() => undefined); apiRequest('/api/admin/withdrawals').then((r) => setPendingTransfers(Number(r.pending || 0))).catch(() => undefined); };
+    const load = () => { apiRequest('/api/admin/payments').then((r) => setPendingPayments(Number(r.pending || 0))).catch(() => undefined); apiRequest('/api/admin/withdrawals').then((r) => setPendingTransfers(Number(r.pending || 0))).catch(() => undefined); apiRequest('/api/admin/kyc?summary=1').then((r) => setPendingKyc(Number(r.pending || 0))).catch(() => undefined); };
     load(); const t = setInterval(load, 60_000); return () => clearInterval(t);
   }, [adminUser]);
 
@@ -117,8 +119,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const initials = String(displayName || '?').trim().slice(0, 2).toUpperCase();
   const handleSignOut = () => { signOut(auth).then(() => router.push('/login')); };
   const primary = isAdmin ? adminShared : memberNav;
-  const badge = (i: NavItem, n: number) => (n ? { ...i, name: `${i.name} (${n})`, short: `${i.short} (${n})` } : i);
-  const adminItems = adminNav.map((i) => (i.href === '/dashboard/admin/payments' ? badge(i, pendingPayments) : i.href === '/dashboard/admin/withdrawals' ? badge(i, pendingTransfers) : i));
+  // Red count pills on the admin items that have something waiting for a decision.
+  const waiting: Record<string, number> = { '/dashboard/admin/payments': pendingPayments, '/dashboard/admin/withdrawals': pendingTransfers, '/dashboard/admin/kyc': pendingKyc };
+  const adminItems = adminNav.map((i) => (waiting[i.href] ? { ...i, badge: waiting[i.href] } : i));
   const active = activeHref(pathname, [...primary, ...(isAdmin ? adminNav : [])]);
   const adminActive = isAdmin && adminNav.some((i) => i.href === active);
   const isHome = pathname === '/dashboard';

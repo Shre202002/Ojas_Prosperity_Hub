@@ -10,6 +10,8 @@ export async function GET(request: NextRequest) {
   try {
     await requireAdmin(request);
     const db = await getMongoDb();
+    // Lightweight count for the nav badge (the full list below is heavy to poll).
+    if (request.nextUrl.searchParams.get('summary')) return NextResponse.json({ pending: await db.collection('distributors').countDocuments({ kycStatus: 'pending', rank: { $ne: 'Admin' } }) }, { headers: { 'Cache-Control': 'no-store' } });
     const [distributors, users, submissions] = await Promise.all([
       db.collection('distributors').find({ rank: { $ne: 'Admin' } }).sort({ createdAt: -1 }).toArray(),
       db.collection('users').find({}, { projection: { passwordHash: 0 } }).toArray(),
