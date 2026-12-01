@@ -7,6 +7,7 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { UserPlus, ChevronDown, ChevronUp, PlusCircle, Crown, Link2, ShieldCheck, Shuffle, Minus, Plus, Maximize2, ChevronsDownUp, ChevronsUpDown, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isActivated } from '@/lib/activation';
+import { pairsOf, rankOf } from '@/lib/ranks';
 import { AddMemberDialog, type OpenSlot } from './AddMemberDialog';
 
 // Admin referral codes per leg; when set, each member gets a "join under" link.
@@ -85,6 +86,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
 
   const source: Source = !node.sponsorId || node.rank === 'Admin' ? 'root' : sponsor?.rank === 'Admin' ? 'admin' : 'member';
   const activated = isActivated(node);
+  const nodeRank = node.rank === 'Admin' ? null : rankOf(pairsOf(node.leftBV, node.rightBV));
   const meta = activated ? SOURCE[source] : { ...SOURCE[source], color: '#dc2626' };
   const spillover = Boolean(node.sponsorId && node.parentId && node.sponsorId !== node.parentId);
   const downline = Number(node.leftCount || 0) + Number(node.rightCount || 0);
@@ -114,7 +116,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold leading-tight" title={node.name}>{node.name}</p>
               <p className="truncate text-[10px] text-muted-foreground">
-                {source === 'member' && sponsor?.name ? `Sponsor: ${sponsor.name}` : node.rank}
+                {nodeRank ? nodeRank.name : source === 'member' && sponsor?.name ? `Sponsor: ${sponsor.name}` : node.rank}
               </p>
             </div>
             <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', KYC_DOT[kyc] || 'bg-amber-500')} title={`KYC: ${kyc}`} aria-label={`KYC ${kyc}`} />

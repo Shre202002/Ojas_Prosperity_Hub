@@ -6,11 +6,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc, signOut, apiRequest } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
+import { pairsOf, rankOf, rankThemeVars } from '@/lib/ranks';
 import { NotificationBell } from '@/components/layout/NotificationBell';
 import { useActivationWatcher } from '@/lib/use-activation-watcher';
 import {
   LayoutDashboard, Network, User, ShieldCheck, LogOut, Package, ClipboardCheck, Sparkles, History, Globe, ShoppingBag,
-  Fingerprint, WalletCards, Menu, Loader2, GalleryHorizontal, Moon, Sun, ChevronDown, type LucideIcon,
+  Fingerprint, WalletCards, Trophy, Menu, Loader2, GalleryHorizontal, Moon, Sun, ChevronDown, type LucideIcon,
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -26,12 +27,13 @@ const memberNav: NavItem[] = [
   { name: 'Wallets', short: 'Wallets', href: '/dashboard/wallet', icon: WalletCards },
   { name: 'KYC Verification', short: 'KYC', href: '/dashboard/kyc', icon: ShieldCheck },
   { name: 'Network Reviews', short: 'Reviews', href: '/dashboard/network/reviews', icon: ClipboardCheck },
+  { name: 'My Rank', short: 'Rank', href: '/dashboard/ranks', icon: Trophy },
   { name: 'AI Assistant', short: 'Assistant', href: '/dashboard/ai-assistant', icon: Sparkles },
   { name: 'Profile', short: 'Profile', href: '/dashboard/profile', icon: User },
 ];
 
 // Admins get the shared pages that apply to them plus the management group.
-const adminShared = memberNav.filter((item) => !['/dashboard/kyc', '/dashboard/wallet'].includes(item.href));
+const adminShared = memberNav.filter((item) => !['/dashboard/kyc', '/dashboard/wallet', '/dashboard/ranks'].includes(item.href));
 const adminNav: NavItem[] = [
   { name: 'Wallets & Income', short: 'Wallets', href: '/dashboard/admin/wallet', icon: WalletCards },
   { name: 'KYC Review Hub', short: 'KYC Hub', href: '/dashboard/admin/kyc', icon: Fingerprint },
@@ -100,6 +102,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { data: distributor } = useDoc(distributorRef, activationTick);
 
   useEffect(() => { if (!loading && !user) router.push('/login'); }, [user, loading, router]);
+  // Achievement theme: members who reached a rank (pairs, see lib/ranks.ts) get that rank's colours; admins and unranked members keep the default green.
+  const rank = distributor && distributor.rank !== 'Admin' && user?.role !== 'admin' ? rankOf(pairsOf(distributor.leftBV, distributor.rightBV)) : null;
   // A member waiting for verification: when the server activates the account, refresh the profile so the "not activated" banner disappears by itself.
   useActivationWatcher(Boolean(distributor && distributor.rank !== 'Admin' && !isActivated(distributor)), () => setActivationTick((t) => t + 1));
   // Pending QR payments waiting for the Super Admin, shown as a count on the nav item.
@@ -131,7 +135,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isHome = pathname === '/dashboard';
 
   return (
-    <div className="vx" data-theme={dark ? 'dark' : 'light'}>
+    <div className="vx" data-theme={dark ? 'dark' : 'light'} data-rank={rank?.slug} style={rank ? (rankThemeVars(rank, dark) as React.CSSProperties) : undefined}>
       <div className="mx-auto max-w-[1560px] p-1.5 sm:p-4">
         <div className="rounded-[24px] p-2.5 sm:rounded-[32px] sm:p-5" style={{ background: 'var(--vx-shell)' }}>
           <motion.header data-vx-motion initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-center gap-2 sm:gap-3">

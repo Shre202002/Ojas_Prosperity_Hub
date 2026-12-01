@@ -6,6 +6,8 @@ import { AlertCircle, ArrowRight, Copy, Crown, Layers, Loader2, ShieldCheck, Tar
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
+import { pairsOf, rankOf } from '@/lib/ranks';
+import { RankCard } from '@/components/rank/RankCard';
 import { usePlans } from '@/lib/use-plans';
 import { useToast } from '@/hooks/use-toast';
 import { CountUp, Delta, GlassCard, PageHead, ProgressBar, container, item } from '@/components/vertix/primitives';
@@ -95,10 +97,12 @@ export default function DashboardPage() {
         <motion.div variants={item} className="mb-6 flex flex-wrap items-center gap-2 text-xs lg:mb-0">
           {isAdmin && <span className="flex items-center gap-1 rounded-full px-3 py-1.5 font-semibold" style={{ background: 'var(--vx-accent-soft)', color: 'var(--vx-accent)' }}><Crown className="h-3.5 w-3.5" />Admin</span>}
           <span className="vx-pill flex items-center gap-1.5 px-3 py-1.5 font-medium"><ShieldCheck className="h-3.5 w-3.5" style={{ color: kyc === 'verified' ? 'var(--vx-good)' : 'var(--vx-mute)' }} />KYC: {kyc.toUpperCase()}</span>
-          <span className="vx-pill px-3 py-1.5 font-medium">{String(distributor.rank || 'Member').toUpperCase()}</span>
+          <span className="vx-pill px-3 py-1.5 font-medium">{(!isAdmin && rankOf(pairsOf(distributor.leftBV, distributor.rightBV))?.name || String(distributor.rank || 'Member')).toUpperCase()}</span>
           <span className="vx-pill px-3 py-1.5 font-mono font-medium">ID {String(distributor.uid || '').slice(0, 8).toUpperCase()}</span>
         </motion.div>
       </div>
+
+      {!isAdmin && <RankCard leftBV={leftBV} rightBV={rightBV} />}
 
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-[1.1fr_1.1fr_1fr]">
         <GlassCard className="lg:col-span-1">
