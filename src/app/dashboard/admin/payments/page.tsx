@@ -103,7 +103,7 @@ export default function AdminPaymentsPage() {
                     <div className="space-y-1 text-sm">
                       <p className="flex flex-wrap items-center gap-2 text-base font-semibold">{r.member.name || r.member.uid}<span className="font-normal text-muted-foreground">{r.member.email}</span><Badge className={STATUS_CLASS[r.status]}>{STATUS_LABEL[r.status] || r.status}</Badge></p>
                       <p>Transaction ID <b className="font-mono">{r.utr}</b> · from {r.payerName}</p>
-                      <p>Plan <b className="uppercase">{r.packageId}</b> · {r.bv} BV · expected <b>{money(r.expectedAmount)}</b> · paid <b className={mismatch ? 'text-red-600' : ''}>{money(r.amountPaid)}</b>{mismatch && <Badge variant="destructive" className="ml-2">Amount differs</Badge>}</p>
+                      <p>{r.kind === 'repurchase' ? <><Badge className="mr-2 bg-indigo-600">Repurchase</Badge>{r.itemsText} · </> : <>Plan <b className="uppercase">{r.packageId}</b> · </>}{r.bv} BV · expected <b>{money(r.expectedAmount)}</b> · paid <b className={mismatch ? 'text-red-600' : ''}>{money(r.amountPaid)}</b>{mismatch && <Badge variant="destructive" className="ml-2">Amount differs</Badge>}</p>
                       <p className="text-xs text-muted-foreground">Paid {when(r.paidAt)} · submitted {when(r.submittedAt)}{waiting ? ` (${ageHours(r.submittedAt)}h ago)` : ''}{r.addedBy ? ' · submitted by their sponsor' : ''}{r.rejectionReason ? ` · Reason: ${r.rejectionReason}` : ''}</p>
                     </div>
                     {waiting && (

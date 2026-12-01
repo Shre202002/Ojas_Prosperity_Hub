@@ -11,7 +11,7 @@ import { NotificationBell } from '@/components/layout/NotificationBell';
 import { useActivationWatcher } from '@/lib/use-activation-watcher';
 import {
   LayoutDashboard, Network, User, ShieldCheck, LogOut, Package, ClipboardCheck, Sparkles, History, Globe, ShoppingBag,
-  Fingerprint, WalletCards, Trophy, Menu, Loader2, GalleryHorizontal, Moon, Sun, ChevronDown, type LucideIcon,
+  Fingerprint, WalletCards, Trophy, Repeat, Menu, Loader2, GalleryHorizontal, Moon, Sun, ChevronDown, type LucideIcon,
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -27,13 +27,14 @@ const memberNav: NavItem[] = [
   { name: 'Wallets', short: 'Wallets', href: '/dashboard/wallet', icon: WalletCards },
   { name: 'KYC Verification', short: 'KYC', href: '/dashboard/kyc', icon: ShieldCheck },
   { name: 'Network Reviews', short: 'Reviews', href: '/dashboard/network/reviews', icon: ClipboardCheck },
+  { name: 'Repurchase', short: 'Repurchase', href: '/dashboard/repurchase', icon: Repeat },
   { name: 'My Rank', short: 'Rank', href: '/dashboard/ranks', icon: Trophy },
   { name: 'AI Assistant', short: 'Assistant', href: '/dashboard/ai-assistant', icon: Sparkles },
   { name: 'Profile', short: 'Profile', href: '/dashboard/profile', icon: User },
 ];
 
 // Admins get the shared pages that apply to them plus the management group.
-const adminShared = memberNav.filter((item) => !['/dashboard/kyc', '/dashboard/wallet', '/dashboard/ranks'].includes(item.href));
+const adminShared = memberNav.filter((item) => !['/dashboard/kyc', '/dashboard/wallet', '/dashboard/ranks', '/dashboard/repurchase'].includes(item.href));
 const adminNav: NavItem[] = [
   { name: 'Wallets & Income', short: 'Wallets', href: '/dashboard/admin/wallet', icon: WalletCards },
   { name: 'KYC Review Hub', short: 'KYC Hub', href: '/dashboard/admin/kyc', icon: Fingerprint },

@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 
 const TYPE_LABELS: Record<string, string> = {
   purchase: 'Purchase', purchase_bv: 'Purchase BV', repurchase: 'Repurchase',
-  commission_direct: 'Direct commission', commission_matching: 'Matching bonus',
+  commission_direct: 'Direct commission', commission_matching: 'Matching bonus', commission_repurchase: 'Repurchase commission',
   bv_conversion_debit: 'BV converted', bv_conversion_credit: 'Conversion credit',
   withdrawal: 'Withdrawal', withdrawal_refund: 'Withdrawal refund', adjustment: 'Adjustment',
 };

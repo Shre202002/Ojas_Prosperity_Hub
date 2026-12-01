@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 
 export type WalletTxnType =
   | 'purchase' | 'purchase_bv' | 'repurchase'
-  | 'commission_direct' | 'commission_matching'
+  | 'commission_direct' | 'commission_matching' | 'commission_repurchase'
   | 'bv_conversion_debit' | 'bv_conversion_credit'
   | 'withdrawal' | 'withdrawal_refund' | 'adjustment';
 export type WalletName = 'external' | 'purchased_bv' | 'commission_bv' | 'inr' | 'shopping';
@@ -100,6 +100,15 @@ export function matchingCommissionEntry(p: { beneficiaryId: string; commissionKe
 }
 
 // Earned commission BV leaves the BV wallet and arrives in the withdrawable INR wallet.
+// A member bought products again (QR payment verified): external INR debit, recorded for the member's history.
+export function repurchaseEntry(p: { userId: string; orderId: string; priceInr: number; bv: number } & At): WalletTxnInput {
+  return { userId: p.userId, type: 'repurchase', direction: 'debit', wallet: 'external', amount: p.priceInr, unit: 'INR', referenceCollection: 'transactions', referenceId: p.orderId, description: `Repurchase of ${p.bv} BV`, createdAt: p.at, backfilled: p.backfilled };
+}
+
+export function repurchaseCommissionEntry(p: { beneficiaryId: string; buyerId: string; commissionKey: string; level: number; bv: number; rate: number; amountInr: number; orderId: string } & At): WalletTxnInput {
+  return { userId: p.beneficiaryId, counterpartyId: p.buyerId, type: 'commission_repurchase', direction: 'credit', wallet: 'commission_bv', amount: p.bv, unit: 'BV', referenceCollection: 'commissions', referenceId: p.commissionKey, rate: p.rate, description: `Repurchase commission (level ${p.level})`, metadata: { commissionInr: round2(p.amountInr), level: p.level, orderId: p.orderId }, createdAt: p.at, backfilled: p.backfilled };
+}
+
 export function conversionEntries(p: { userId: string; conversionId: string; bv: number; rate: number; rupees: number; fees?: { gross: number; admin: number; tds: number; ebs: number; totalFee: number } } & At): WalletTxnInput[] {
   const base = { userId: p.userId, referenceCollection: 'conversions' as const, referenceId: p.conversionId, rate: p.rate, createdAt: p.at, backfilled: p.backfilled };
   return [

@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import Image from '@/components/SiteImage';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { apiRequest, useUser } from '@/lib/app-auth';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -15,6 +17,10 @@ export function CartView() {
   const router = useRouter();
   const { items, hydrated, subtotal, totalBv, setQty, remove, setPlan } = useCart();
   const { plans } = usePlans();
+  // Activated members check out as a REPURCHASE (QR payment, commission to their sponsor line) instead of buying a first plan.
+  const { user } = useUser();
+  const [member, setMember] = useState(false);
+  useEffect(() => { if (!user) { setMember(false); return; } apiRequest('/api/network/status').then((r) => setMember(Boolean(r.activated))).catch(() => undefined); }, [user?.uid]);
   const matched = planMatch(totalBv, plans);
 
   if (!hydrated) return <div className="py-24 text-center text-muted-foreground" aria-live="polite">Loading your cart…</div>;
@@ -57,7 +63,17 @@ export function CartView() {
         <p className="mt-1 text-sm text-muted-foreground">Your plan price is fixed and covers the products in your cart.</p>
       </section>
 
-      <section aria-labelledby="plan-heading" className="scroll-mt-4 lg:border-l lg:pl-12">
+      {member && (
+        <section aria-labelledby="plan-heading" className="scroll-mt-4 lg:border-l lg:pl-12">
+          <h2 id="plan-heading" className="font-headline text-2xl font-semibold text-primary sm:text-3xl">Repurchase</h2>
+          <p className="mt-1 text-muted-foreground">Buy these products again. Your sponsor line earns repurchase commission on the BV.</p>
+          <p className="mt-4 flex justify-between text-lg font-semibold"><span>Cart BV</span><span className="tabular-nums">{totalBv}</span></p>
+          <p className="mt-1 flex justify-between text-lg font-semibold"><span>Total to pay</span><span className="tabular-nums">{formatPrice(subtotal)}</span></p>
+          <Button onClick={() => router.push('/dashboard/repurchase')} disabled={totalBv <= 0} className="mt-5 h-12 w-full text-base font-semibold">Repurchase · pay {formatPrice(subtotal)}</Button>
+          <p className="mt-3 text-xs text-muted-foreground">You pay the product prices by QR and the Super Admin verifies it within 12-24 hours.</p>
+        </section>
+      )}
+      {!member && <section aria-labelledby="plan-heading" className="scroll-mt-4 lg:border-l lg:pl-12">
         <h2 id="plan-heading" className="font-headline text-2xl font-semibold text-primary sm:text-3xl">Checkout</h2>
         <p className="mt-1 text-muted-foreground">Fill one BV plan with your products to check out.</p>
         <p className="mt-4 flex justify-between text-lg font-semibold"><span>Cart BV</span><span className="tabular-nums">{totalBv}</span></p>
@@ -77,12 +93,12 @@ export function CartView() {
           {matched ? `Checkout · ${formatPrice(matched.price)}` : 'Fill a plan to check out'}
         </Button>
         <p className="mt-3 text-xs text-muted-foreground">You pay the fixed plan price. By continuing you agree to our <Link href="/terms" className="underline underline-offset-4">terms</Link> and <Link href="/privacy" className="underline underline-offset-4">privacy policy</Link>.</p>
-      </section>
+      </section>}
 
       {/* Phones: keep the total and the next step in reach without scrolling past the items. */}
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t bg-background/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
         <div className="min-w-0 flex-1 leading-tight"><p className="text-xs text-muted-foreground">{matched ? matched.name : `Cart BV ${totalBv}`}</p><p className="truncate font-semibold tabular-nums">{matched ? formatPrice(matched.price) : formatPrice(subtotal)}</p></div>
-        <Button className="h-11 shrink-0 px-5 font-semibold" onClick={() => { if (matched) { setPlan({ id: matched.id, bv: matched.bv }); router.push('/register'); } else document.getElementById('plan-heading')?.scrollIntoView({ behavior: 'smooth' }); }}>{matched ? 'Checkout' : 'Choose a plan'}</Button>
+        <Button className="h-11 shrink-0 px-5 font-semibold" onClick={() => { if (member) router.push('/dashboard/repurchase'); else if (matched) { setPlan({ id: matched.id, bv: matched.bv }); router.push('/register'); } else document.getElementById('plan-heading')?.scrollIntoView({ behavior: 'smooth' }); }}>{member ? 'Repurchase' : matched ? 'Checkout' : 'Choose a plan'}</Button>
       </div>
     </div>
   );

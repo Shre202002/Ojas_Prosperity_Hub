@@ -4,6 +4,9 @@ import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { releaseStock } from '@/lib/stock';
 import { tryAutoActivate } from '@/lib/member-activation';
+import { creditRepurchaseCommissions } from '@/lib/repurchase';
+import { recordWalletTransaction, repurchaseEntry } from '@/lib/wallet-transactions';
+import { notify } from '@/lib/notifications';
 
 export const runtime = 'nodejs';
 const PAGE_SIZE = 50;
@@ -30,7 +33,7 @@ export async function GET(request: NextRequest) {
       store.countDocuments(filter),
       store.countDocuments({ status: 'submitted' }),
     ]);
-    const data = rows.map((r: any) => ({ orderId: r._id, status: r.status, member: { uid: r.memberId, name: r.memberName, email: r.memberEmail }, packageId: r.packageId, bv: r.bv, expectedAmount: r.expectedAmount, amountPaid: r.amountPaid, utr: r.utr, payerName: r.payerName, paidAt: r.paidAt, submittedAt: r.submittedAt, rejectionReason: r.rejectionReason || null, addedBy: r.submittedBy !== r.memberId ? r.submittedBy : null }));
+    const data = rows.map((r: any) => ({ orderId: r._id, status: r.status, member: { uid: r.memberId, name: r.memberName, email: r.memberEmail }, packageId: r.packageId, kind: r.kind || 'activation', itemsText: r.itemsText || '', bv: r.bv, expectedAmount: r.expectedAmount, amountPaid: r.amountPaid, utr: r.utr, payerName: r.payerName, paidAt: r.paidAt, submittedAt: r.submittedAt, rejectionReason: r.rejectionReason || null, addedBy: r.submittedBy !== r.memberId ? r.submittedBy : null }));
     return NextResponse.json({ data, total, pending, page, pageSize: PAGE_SIZE });
   } catch (error) { return fail(error, 'Could not load payments.'); }
 }
@@ -42,7 +45,8 @@ export async function PATCH(request: NextRequest) {
     if (typeof orderId !== 'string' || !['verified', 'rejected'].includes(status)) throw new Error('A valid decision is required.');
     const db = await getMongoDb();
     const session = (await getMongoClient()).startSession();
-    let verifiedMember = '';
+    type RepurchaseDone = { buyerId: string; amount: number; bv: number; paid: { beneficiaryId: string; level: number; bv: number; amountInr: number }[] };
+    let verifiedMember = '', repurchaseResult: RepurchaseDone | null = null;
     try {
       await session.withTransaction(async () => {
         const transactions = db.collection<any>('transactions');
@@ -63,12 +67,22 @@ export async function PATCH(request: NextRequest) {
         }
         await transactions.updateOne({ _id: orderId as any }, { $set: { status: 'paid', capturedAt: now, bvAtPurchase: t.bvAtQuote, rateAtPurchase: t.rateAtQuote, priceAtPurchase: t.priceAtQuote, verifiedBy: token.uid, verifiedAt: now, updatedAt: now } }, { session });
         await records.updateOne({ _id: orderId as any }, { $set: { status: 'verified', verifiedBy: token.uid, verifiedAt: now } }, { session });
-        verifiedMember = String(t.distributorId || '');
-        await appendCompanyLedger({ entryType: 'purchase_revenue', direction: 'credit', amount: Number(t.priceAtQuote), referenceCollection: 'transactions', referenceId: orderId, userId: String(t.distributorId || ''), packageId: t.packageId || null, bv: t.bvAtQuote || null, description: `Purchase (QR ${t.utr}): ${t.packageId || 'package'}` }, session);
+        if (t.kind === 'repurchase') {
+          // Repurchase: pay the 10-level sponsor-line commission now, inside the same transaction as the verification.
+          await recordWalletTransaction(repurchaseEntry({ userId: String(t.distributorId), orderId, priceInr: Number(t.priceAtQuote), bv: Number(t.bvAtQuote), at: now }), session);
+          const paid = await creditRepurchaseCommissions({ db, session, buyerId: String(t.distributorId), orderId, bv: Number(t.bvAtQuote), now });
+          repurchaseResult = { buyerId: String(t.distributorId), amount: Number(t.priceAtQuote), bv: Number(t.bvAtQuote), paid };
+        } else verifiedMember = String(t.distributorId || '');
+        await appendCompanyLedger({ entryType: 'purchase_revenue', direction: 'credit', amount: Number(t.priceAtQuote), referenceCollection: 'transactions', referenceId: orderId, userId: String(t.distributorId || ''), packageId: t.packageId || null, bv: t.bvAtQuote || null, description: t.kind === 'repurchase' ? `Repurchase (QR ${t.utr}): ${t.bvAtQuote} BV` : `Purchase (QR ${t.utr}): ${t.packageId || 'package'}` }, session);
       });
     } finally { await session.endSession(); }
     // Payment verified: activate the member now if their phone and documents are already in (otherwise it happens when the documents arrive).
     if (verifiedMember) await tryAutoActivate(verifiedMember);
+    const done = repurchaseResult as RepurchaseDone | null;
+    if (done) {
+      await notify(done.buyerId, { type: 'repurchase_verified', title: 'Repurchase verified', body: `Your repurchase of ${done.bv} BV (₹${done.amount.toLocaleString('en-IN')}) was verified.`, link: '/dashboard/repurchase' });
+      for (const p of done.paid) await notify(p.beneficiaryId, { type: 'repurchase_commission', title: 'Repurchase commission earned', body: `You earned ${p.bv} BV (about ₹${p.amountInr.toLocaleString('en-IN')}) as level ${p.level} repurchase commission.`, link: '/dashboard/wallet' });
+    }
     return NextResponse.json({ success: true });
   } catch (error) { return fail(error, 'Could not update the payment.'); }
 }

@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   try {
     const token = await requireUser(request);
     const target = await resolveTarget(token.uid, request.nextUrl.searchParams.get('memberId'));
-    const latest = await (await collection<any>('transactions')).find({ distributorId: target, method: 'manual_qr' }).sort({ submittedAt: -1 }).limit(1).next();
+    const latest = await (await collection<any>('transactions')).find({ distributorId: target, method: 'manual_qr', kind: { $ne: 'repurchase' } }).sort({ submittedAt: -1 }).limit(1).next();
     return NextResponse.json({ data: publicView(latest) });
   } catch (error) { return fail(error, 'Could not load payment status.'); }
 }
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     const payerName = String(body.payerName || '').trim().slice(0, 80);
     if (payerName.length < 2) throw new Error('Enter the name or UPI ID you paid from.');
 
-    if (await transactions.findOne({ distributorId: target, method: 'manual_qr', status: 'submitted' })) throw new Error('Your payment is already waiting for verification.');
+    if (await transactions.findOne({ distributorId: target, method: 'manual_qr', kind: { $ne: 'repurchase' }, status: 'submitted' })) throw new Error('Your payment is already waiting for verification.');
     if (await transactions.findOne({ utr, status: { $ne: 'rejected' } })) throw new Error('This Transaction ID has already been submitted.');
 
     const quote = await buildPlanQuote(String(body.packageId || ''), body.items);

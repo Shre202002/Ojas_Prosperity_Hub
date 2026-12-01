@@ -87,7 +87,7 @@ export default function DashboardPage() {
   ];
   const earnings = [
     { label: 'Direct Sponsor', val: 0 }, { label: 'Sales Matching', val: 0 }, { label: 'Sales Level', val: 0 },
-    { label: 'Repurchase', val: 0 }, { label: 'Royalty Club', val: 0 }, { label: 'Total Incentive', val: incentive, hot: true },
+    { label: 'Repurchase', val: Number(distributor.repurchaseIncome || 0) }, { label: 'Royalty Club', val: 0 }, { label: 'Total Incentive', val: incentive, hot: true },
   ];
 
   return (

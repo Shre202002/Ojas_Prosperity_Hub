@@ -58,7 +58,7 @@ export async function tryAutoActivate(uid: string): Promise<boolean> {
     const db = await getMongoDb();
     const me = await db.collection<any>('distributors').findOne({ uid });
     if (!me || isActivated(me)) return false;
-    const payment: any = await db.collection('transactions').find({ distributorId: uid, method: 'manual_qr', status: 'paid' }).sort({ capturedAt: -1 }).limit(1).next();
+    const payment: any = await db.collection('transactions').find({ distributorId: uid, method: 'manual_qr', kind: { $ne: 'repurchase' }, status: 'paid' }).sort({ capturedAt: -1 }).limit(1).next();
     if (!payment || !PHONE_PATTERN.test(String(payment.activationPhone || ''))) return false;
     const kyc: any = await db.collection('kycSubmissions').findOne({ distributorId: uid }, { sort: { submittedAt: -1 } });
     if (!kyc?.idProof || !kyc?.addressProof || !kyc?.selfie) return false;

@@ -1,4 +1,7 @@
 
+// Repurchase commission (brochure page 29): % of the repurchase BV paid to each of 10 sponsor levels, nearest first.
+export const REPURCHASE_LEVEL_RATES = [0.20, 0.10, 0.07, 0.05, 0.04, 0.03, 0.03, 0.03, 0.03, 0.03] as const;
+
 export const COMMISSION_POLICY = {
   sponsorRate: 0.1,
 };
