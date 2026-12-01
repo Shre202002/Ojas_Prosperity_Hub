@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
 import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { appendCompanyLedger } from '@/lib/company-ledger';
+import { releaseStock } from '@/lib/stock';
 
 export const runtime = 'nodejs';
 const PAGE_SIZE = 50;
@@ -54,6 +55,8 @@ export async function PATCH(request: NextRequest) {
           await transactions.updateOne({ _id: orderId as any }, { $set: { status: 'rejected', rejectionReason, verifiedBy: token.uid, updatedAt: now } }, { session });
           // Dropping liveUtr frees the Transaction ID so a corrected resubmission is allowed.
           await records.updateOne({ _id: orderId as any }, { $set: { status: 'rejected', rejectionReason, verifiedBy: token.uid, verifiedAt: now }, $unset: { liveUtr: '' } }, { session });
+          // The units reserved at submission go back on the shelf.
+          await releaseStock(db, session, t.stockReserved);
           return;
         }
         await transactions.updateOne({ _id: orderId as any }, { $set: { status: 'paid', capturedAt: now, bvAtPurchase: t.bvAtQuote, rateAtPurchase: t.rateAtQuote, priceAtPurchase: t.priceAtQuote, verifiedBy: token.uid, verifiedAt: now, updatedAt: now } }, { session });

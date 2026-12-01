@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server-auth';
-import { collection } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { isActivated } from '@/lib/activation';
 import { buildPlanQuote } from '@/lib/plan-quote';
 import { resolveTarget } from '@/lib/member-target';
+import { reserveStock } from '@/lib/stock';
 
 export const runtime = 'nodejs';
 const fail = (error: any, fallback: string) => NextResponse.json({ error: error?.message || fallback }, { status: /Authentication/.test(error?.message || '') ? 401 : /only act/.test(error?.message || '') ? 403 : 400 });
@@ -51,9 +52,20 @@ export async function POST(request: NextRequest) {
       amount: Math.round(quote.priceAtQuote * 100), currency: quote.pkg.currency || 'INR',
       utr, amountPaid, paidAt, payerName, submittedAt: now, createdAt: now,
     };
-    await transactions.insertOne(doc as any);
-    // Separate collection the Super Admin searches and decides on; member name/email are copied in so search needs no joins.
-    await (await collection<any>('paymentVerifications')).insertOne({ _id: doc._id, transactionId: doc._id, utr, liveUtr: utr, memberId: target, memberName: String(member.name || ''), memberEmail: String(member.email || ''), submittedBy: token.uid, packageId: doc.packageId, bv: doc.bvAtQuote, expectedAmount: doc.priceAtQuote, amountPaid, payerName, paidAt, submittedAt: now, status: 'submitted', rejectionReason: null, verifiedBy: null, verifiedAt: null } as any).catch(async (e: any) => { await transactions.deleteOne({ _id: doc._id as any }); throw e?.code === 11000 ? new Error('This Transaction ID has already been submitted.') : e; });
+    // Stock is reserved now, together with both payment records, so units cannot be sold twice while the payment waits 12-24 h for
+    // verification. A rejected payment puts them back (see /api/admin/payments). Everything commits or nothing does.
+    const db = await getMongoDb();
+    const session = (await getMongoClient()).startSession();
+    try {
+      await session.withTransaction(async () => {
+        const stockReserved = await reserveStock(db, session, quote.lines);
+        await db.collection<any>('transactions').insertOne({ ...doc, stockReserved } as any, { session });
+        // Separate collection the Super Admin searches and decides on; member name/email are copied in so search needs no joins.
+        await db.collection<any>('paymentVerifications').insertOne({ _id: doc._id, transactionId: doc._id, utr, liveUtr: utr, memberId: target, memberName: String(member.name || ''), memberEmail: String(member.email || ''), submittedBy: token.uid, packageId: doc.packageId, bv: doc.bvAtQuote, expectedAmount: doc.priceAtQuote, amountPaid, payerName, paidAt, submittedAt: now, status: 'submitted', rejectionReason: null, verifiedBy: null, verifiedAt: null } as any, { session });
+      });
+    } catch (e: any) {
+      throw e?.code === 11000 ? new Error('This Transaction ID has already been submitted.') : e;
+    } finally { await session.endSession(); }
     return NextResponse.json({ data: publicView(doc) });
   } catch (error) { return fail(error, 'Could not submit the payment.'); }
 }
