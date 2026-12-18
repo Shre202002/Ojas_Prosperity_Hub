@@ -16,6 +16,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "test:features": "node --test --test-timeout=1200000 --test-concurrency=1 tests/integration/features.integration.test.mjs",
     "test:integration": "node --test --test-timeout=1200000 --test-concurrency=1 tests/integration/app.integration.test.mjs"
   },
   "dependencies": {
