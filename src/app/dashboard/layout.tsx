@@ -124,7 +124,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!user) return null;
 
   const isAdmin = user.role === 'admin' || distributor?.rank === 'Admin';
-  const displayName = user.displayName || distributor?.name || user.email;
+  const displayName = user.displayName || distributor?.name || user.username || user.email;
   const initials = String(displayName || '?').trim().slice(0, 2).toUpperCase();
   const handleSignOut = () => { signOut(auth).then(() => router.push('/login')); };
   const primary = isAdmin ? adminShared : memberNav;
@@ -170,7 +170,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel><DropdownMenuSeparator />
+                  <DropdownMenuLabel className="truncate">{user.email || (user.username ? `@${user.username}` : '')}</DropdownMenuLabel><DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => router.push('/dashboard/profile')}><User className="mr-2 h-4 w-4" /> Profile</DropdownMenuItem>
                   <DropdownMenuItem onClick={handleSignOut}><LogOut className="mr-2 h-4 w-4" /> Sign out</DropdownMenuItem>
                 </DropdownMenuContent>

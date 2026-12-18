@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuth, useFirestore, doc, getDoc, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from '@/lib/app-auth';
+import { useAuth, useFirestore, doc, getDoc, registerWithUsername } from '@/lib/app-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,7 @@ import { CheckCircle2, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { AuthShell } from '@/components/layout/AuthShell';
 import { BRAND } from '@/lib/brand';
+import { isValidUsername, normalizeUsername, USERNAME_HINT } from '@/lib/username';
 
 function normalizeReferralCode(value: string) {
   const trimmed = value.trim();
@@ -48,8 +49,10 @@ function RegisterPageContent() {
   const [kycError, setKycError] = useState<string | null>(null);
   const [validatingRef, setValidatingRef] = useState(false);
 
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const referralValidationId = useRef(0);
@@ -75,6 +78,17 @@ function RegisterPageContent() {
       setKycError(null);
     }
   }, [refCode]);
+
+  useEffect(() => {
+    const u = normalizeUsername(username);
+    if (!u) { setUsernameStatus('idle'); return; }
+    if (!isValidUsername(u)) { setUsernameStatus('invalid'); return; }
+    setUsernameStatus('checking');
+    const t = setTimeout(() => {
+      fetch(`/api/auth/check-username?u=${encodeURIComponent(u)}`).then((r) => r.json()).then((r) => setUsernameStatus(r.status)).catch(() => setUsernameStatus('idle'));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [username]);
 
   async function validateReferral(code: string) {
     if (!db) return;
@@ -117,22 +131,14 @@ function RegisterPageContent() {
     if (!auth || !sponsorData?.uid) return;
     setLoading(true);
     try {
-      // Stop a duplicate email early. An account that never finished setup (e.g. an earlier failed attempt) is finished instead of rejected.
-      const check = await fetch('/api/auth/check-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) }).then((r) => r.json()).catch(() => ({}));
-      if (check.status === 'registered') throw new Error('This email already has an account. Please sign in, or use a different email.');
-
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password).catch(async (e: any) => {
-        if (!/already registered/i.test(e?.message || '')) throw e;
-        return signInWithEmailAndPassword(auth, email, password).catch(() => { throw new Error('This email is already registered with a different password. Sign in or reset your password.'); });
-      });
+      const userCredential = await registerWithUsername(auth, normalizeUsername(username), password, name.trim());
       const user = userCredential.user;
-      await updateProfile(user, { displayName: name });
 
       const token = await user.getIdToken(true);
       const response = await fetch('/api/network/provision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ name, email, sponsorCode: refCode, registrationType: 'referral', placementUnder, sponsorPosition }),
+        body: JSON.stringify({ name: name.trim(), username: normalizeUsername(username), sponsorCode: refCode, registrationType: 'referral', placementUnder, sponsorPosition }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not create your network profile.');
@@ -160,8 +166,11 @@ function RegisterPageContent() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="email" className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Email Address</Label>
-              <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="email@example.com" className="h-11" />
+              <Label htmlFor="username" className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Username</Label>
+              <Input id="username" autoCapitalize="none" autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} placeholder="e.g. john_doe" className="h-11" />
+              <p className={`text-xs ${usernameStatus === 'taken' || usernameStatus === 'invalid' ? 'text-destructive' : usernameStatus === 'available' ? 'text-green-600' : 'text-muted-foreground'}`}>
+                {usernameStatus === 'taken' ? 'This username is already taken.' : usernameStatus === 'available' ? 'Username is available.' : usernameStatus === 'checking' ? 'Checking…' : USERNAME_HINT}
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -211,13 +220,19 @@ function RegisterPageContent() {
               <p className="text-xs text-muted-foreground">At least 6 characters.</p>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="password2" className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Retype Password</Label>
+              <Input id="password2" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password2} onChange={e => setPassword2(e.target.value)} className="h-11" />
+              {password2 && password2 !== password && <p className="text-xs text-destructive">Passwords do not match.</p>}
+            </div>
+
             <p className="text-center text-sm text-muted-foreground">Already have an account? <a href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</a></p>
 
             <div className="flex gap-4">
               <Button variant="ghost" onClick={() => router.push('/join')} className="h-12 px-6" disabled={loading}>Back</Button>
               <Button
                 onClick={createAccount}
-                disabled={loading || validatingRef || !sponsorData || !name.trim() || !/^\S+@\S+\.\S+$/.test(email) || password.length < 6}
+                disabled={loading || validatingRef || !sponsorData || !name.trim() || usernameStatus !== 'available' || password.length < 6 || password !== password2}
                 className="flex-1 h-12 font-semibold gap-2"
               >
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Create account'}

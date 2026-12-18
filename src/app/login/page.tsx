@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { signInWithEmailAndPassword, sendPasswordResetEmail, useAuth, useUser } from '@/lib/app-auth';
+import { signInWithUsername, sendPasswordResetEmail, useAuth, useUser } from '@/lib/app-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -46,14 +46,14 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      await signInWithUsername(auth, email.trim(), password);
       toast({ title: 'Login successful', description: `Welcome back to ${BRAND.name}.` });
       router.push('/dashboard');
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Login failed',
-        description: getAuthErrorMessage(error, 'Invalid email or password.'),
+        description: getAuthErrorMessage(error, 'Invalid username or password.'),
       });
     } finally {
       setLoading(false);
@@ -92,15 +92,16 @@ export default function LoginPage() {
         <CardContent>
           <form onSubmit={handleEmailLogin} className="space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="email">Email address</Label>
+              <Label htmlFor="email">Username or email</Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
                 <Input
                   id="email"
-                  type="email"
-                  autoComplete="email"
+                  type="text"
+                  autoCapitalize="none"
+                  autoComplete="username"
                   className="pl-10 h-11"
-                  placeholder="name@example.com"
+                  placeholder="Your username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -117,7 +118,7 @@ export default function LoginPage() {
                   <DialogContent onOpenAutoFocus={() => { if (!resetEmail) setResetEmail(email); }}>
                     <DialogHeader>
                       <DialogTitle>Reset password</DialogTitle>
-                      <DialogDescription>Enter your registered email to receive reset instructions.</DialogDescription>
+                      <DialogDescription>No email on your account? Contact us and the admin will give you a new password. Have an email? Enter it below to get a reset link.</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-2 py-2">
                       <Label htmlFor="reset-email">Registered email</Label>
@@ -130,6 +131,7 @@ export default function LoginPage() {
                         onChange={(e) => setResetEmail(e.target.value)}
                       />
                     </div>
+                    <a href={`tel:${process.env.NEXT_PUBLIC_STORE_PHONE || '+917742970615'}`} className="block text-center text-sm font-semibold text-primary underline underline-offset-4">Call us: +91 77429 70615</a>
                     <DialogFooter>
                       <Button onClick={handleResetPassword} disabled={resetLoading || !resetEmail} className="w-full h-11 font-semibold">
                         {resetLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send reset link'}

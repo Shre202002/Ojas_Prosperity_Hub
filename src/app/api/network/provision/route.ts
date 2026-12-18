@@ -8,6 +8,7 @@ import { autoMatchForOwner, createMatchingLots } from '@/lib/matching';
 import { isActivated } from '@/lib/activation';
 import { creditDirectSponsor } from '@/lib/network-activation';
 import { hashPassword } from '@/lib/password-hash';
+import { isValidUsername, normalizeUsername } from '@/lib/username';
 import { recordWalletTransaction, purchaseEntries, directCommissionEntry } from '@/lib/wallet-transactions';
 
 export const runtime = 'nodejs';
@@ -32,9 +33,9 @@ export async function POST(request: NextRequest) {
       body.addedByRole = callerIsAdmin ? 'admin' : 'member';
       if (body.precheck) {
         // Cheap checks before the member is created (duplicate email, slot taken).
-        const db0 = await getMongoDb(), em = String(body.email || '').trim().toLowerCase();
-        if (!/^\S+@\S+\.\S+$/.test(em)) throw new HttpError(400, 'A valid email is required.');
-        if (await db0.collection('users').findOne({ email: em })) throw new HttpError(400, 'This email is already registered.');
+        const db0 = await getMongoDb(), un = normalizeUsername(body.username);
+        if (!isValidUsername(un)) throw new HttpError(400, 'A valid username is required (3-20 letters, numbers, _ or .).');
+        if (await db0.collection('users').findOne({ username: un })) throw new HttpError(400, 'This username is already taken.');
         const par: any = await db0.collection('distributors').findOne({ uid: String(body.parentId || '') });
         if (!par || !['left', 'right'].includes(body.side) || par[`${body.side}ChildId`]) throw new HttpError(400, 'That slot is not open.');
         if (!isActivated(par)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
@@ -42,7 +43,8 @@ export async function POST(request: NextRequest) {
       }
     }
     const uid = isAdminAdded ? randomBytes(16).toString('hex') : token.uid;
-    const email = String(isAdminAdded ? body.email : token.email || '').trim().toLowerCase();
+    const email = String(isAdminAdded ? '' : token.email || '').trim().toLowerCase();
+    const username = normalizeUsername(isAdminAdded ? body.username : token.username);
     const packageId = typeof body.packageId === 'string' ? body.packageId : '';
     const paymentOrderId = typeof body.paymentOrderId === 'string' ? body.paymentOrderId : '';
     const registrationType = isAdminAdded ? 'admin_added' : body.registrationType === 'admin' ? 'admin' : 'referral';
@@ -66,11 +68,11 @@ export async function POST(request: NextRequest) {
           result = { uid, leftReferralCode: existing.leftReferralCode, rightReferralCode: existing.rightReferralCode, alreadyProvisioned: true };
           return;
         }
-        if (!email) throw new Error('An authenticated email is required.');
+        if (!email && !username) throw new Error('An authenticated username or email is required.');
         if (isAdminAdded) {
-          if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'A valid email is required.');
+          if (!isValidUsername(username)) throw new HttpError(400, 'A valid username is required (3-20 letters, numbers, _ or .).');
           if (String(body.password || '').length < 6) throw new HttpError(400, 'Password must be at least 6 characters.');
-          if (await db.collection('users').findOne({ email }, { session })) throw new HttpError(400, 'This email is already registered.');
+          if (await db.collection('users').findOne({ username }, { session })) throw new HttpError(400, 'This username is already taken.');
         }
         if (!isAdminRegistration && !isFree && !packageInfo) throw new Error('A valid package is required.');
         let payment: any = null;
@@ -137,10 +139,10 @@ export async function POST(request: NextRequest) {
           leg = parent!.leg || position;
         }
         const leftReferralCode = makeCode('SJAPL-L'), rightReferralCode = makeCode('SJAPL-R'), now = new Date();
-        const distributor = { uid, name: String(body.name || token.name || 'SJAPL Member').trim(), email, phone: isFree ? null : String(body.phone || '').trim(), phoneVerifiedBy, leftReferralCode, rightReferralCode, sponsorId, parentId, position, leg, treeRootId: sponsorId || uid, leftChildId: null, rightChildId: null, packageId: isAdminRegistration ? 'admin' : isFree ? null : packageId, activatedAt: isFree ? null : now, rank: isAdminRegistration ? 'Admin' : 'Distributor', kycStatus: isAdminRegistration ? 'verified' : 'none', leftCount: 0, rightCount: 0, leftBV: 0, rightBV: 0, bvBalance: isAdminRegistration || isFree ? 0 : packageInfo!.bv, commissionBvBalance: 0, convertedIncentiveBalance: 0, shoppingBalance: 0, status: 'active', registrationType, enrollmentType: isAdminAdded ? 'admin' : 'self', ...(isAdminAdded ? { addedBy: token.uid, addedByRole: body.addedByRole } : {}), createdAt: now };
+        const distributor = { uid, name: String(body.name || token.displayName || 'SJAPL Member').trim(), email: email || null, username: username || null, phone: isFree ? null : String(body.phone || '').trim(), phoneVerifiedBy, leftReferralCode, rightReferralCode, sponsorId, parentId, position, leg, treeRootId: sponsorId || uid, leftChildId: null, rightChildId: null, packageId: isAdminRegistration ? 'admin' : isFree ? null : packageId, activatedAt: isFree ? null : now, rank: isAdminRegistration ? 'Admin' : 'Distributor', kycStatus: isAdminRegistration ? 'verified' : 'none', leftCount: 0, rightCount: 0, leftBV: 0, rightBV: 0, bvBalance: isAdminRegistration || isFree ? 0 : packageInfo!.bv, commissionBvBalance: 0, convertedIncentiveBalance: 0, shoppingBalance: 0, status: 'active', registrationType, enrollmentType: isAdminAdded ? 'admin' : 'self', ...(isAdminAdded ? { addedBy: token.uid, addedByRole: body.addedByRole } : {}), createdAt: now };
         await distributors.insertOne(distributor, { session });
-        if (isAdminAdded) await db.collection('users').insertOne({ uid, email, name: distributor.name, passwordHash: hashPassword(String(body.password)), role: 'user', createdAt: now, addedBy: token.uid }, { session });
-        await db.collection('users').updateOne({ uid }, { $set: { uid, name: distributor.name, email, role: isAdminRegistration ? 'admin' : 'user', createdAt: now } }, { upsert: true, session });
+        if (isAdminAdded) await db.collection('users').insertOne({ uid, email: null, username, name: distributor.name, passwordHash: hashPassword(String(body.password)), role: 'user', createdAt: now, addedBy: token.uid }, { session });
+        await db.collection('users').updateOne({ uid }, { $set: { uid, name: distributor.name, ...(email ? { email } : {}), ...(username ? { username } : {}), role: isAdminRegistration ? 'admin' : 'user', createdAt: now } }, { upsert: true, session });
         await db.collection('referralCodes').insertMany([{ code: leftReferralCode, ownerId: uid, ownerName: distributor.name, ownerKycStatus: distributor.kycStatus, ownerRank: distributor.rank, treeRootId: distributor.treeRootId, position: 'left' }, { code: rightReferralCode, ownerId: uid, ownerName: distributor.name, ownerKycStatus: distributor.kycStatus, ownerRank: distributor.rank, treeRootId: distributor.treeRootId, position: 'right' }], { session });
         if (!isAdminRegistration && !isFree) {
           await db.collection('transactions').updateOne({ _id: paymentOrderId, distributorId: { $in: [null, uid] } }, { $set: { distributorId: uid, updatedAt: now } }, { session });

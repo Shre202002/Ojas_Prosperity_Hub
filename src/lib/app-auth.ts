@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import * as React from 'react';
 
-export type AppUser = { uid: string; email: string; displayName?: string | null; photoURL?: string | null; role?: string | null; getIdToken: (refresh?: boolean) => Promise<string> };
+export type AppUser = { uid: string; email: string; username?: string | null; displayName?: string | null; photoURL?: string | null; role?: string | null; getIdToken: (refresh?: boolean) => Promise<string> };
 export type AppAuth = { currentUser: AppUser | null };
 const tokenKey = 'sjapl_session_token';
 let currentUser: AppUser | null = null;
@@ -29,8 +29,8 @@ export function useUser(_auth?: AppAuth | null) {
   return { user, loading };
 }
 
-async function authenticate(mode: 'login' | 'register', email: string, password: string, name?: string, phone?: string) {
-  const response = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, email, password, name, phone }) });
+async function authenticate(mode: 'login' | 'register', email: string, password: string, name?: string, phone?: string, username?: string) {
+  const response = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, email, identifier: email, username, password, name, phone }) });
   const result = await response.json();
   if (!response.ok) throw Object.assign(new Error(result.error || 'Authentication failed.'), { code: result.code });
   localStorage.setItem(tokenKey, result.token);
@@ -41,6 +41,8 @@ async function authenticate(mode: 'login' | 'register', email: string, password:
 
 export const signInWithEmailAndPassword = (_auth: AppAuth, email: string, password: string) => authenticate('login', email, password);
 export const createUserWithEmailAndPassword = (_auth: AppAuth, email: string, password: string, phone?: string) => authenticate('register', email, password, undefined, phone);
+export const signInWithUsername = (_auth: AppAuth, identifier: string, password: string) => authenticate('login', identifier, password);
+export const registerWithUsername = (_auth: AppAuth, username: string, password: string, name: string) => authenticate('register', '', password, name, undefined, username);
 export async function signOut(_auth?: AppAuth) { localStorage.removeItem(tokenKey); currentUser = null; notify(); await fetch('/api/auth', { method: 'DELETE' }); }
 export async function updateProfile(user: AppUser, profile: { displayName?: string; photoURL?: string }) { Object.assign(user, profile); await apiRequest('/api/profile', 'PATCH', profile); notify(); }
 export async function updatePassword(_user: AppUser, password: string) { await apiRequest('/api/auth/password', 'POST', { password }); }

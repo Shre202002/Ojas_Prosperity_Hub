@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
         // Stock is reserved now (put back if the payment is rejected), together with both payment records.
         const stockReserved = await reserveStock(db, session, quote.lines);
         await db.collection<any>('transactions').insertOne({ ...doc, stockReserved } as any, { session });
-        await db.collection<any>('paymentVerifications').insertOne({ _id: doc._id, transactionId: doc._id, kind: 'repurchase', utr, liveUtr: utr, memberId: uid, memberName: String(member.name || ''), memberEmail: String(member.email || ''), submittedBy: uid, packageId: null, itemsText, bv: quote.totalBv, expectedAmount: quote.subtotal, amountPaid, payerName, paidAt, submittedAt: now, status: 'submitted', rejectionReason: null, verifiedBy: null, verifiedAt: null } as any, { session });
+        await db.collection<any>('paymentVerifications').insertOne({ _id: doc._id, transactionId: doc._id, kind: 'repurchase', utr, liveUtr: utr, memberId: uid, memberName: String(member.name || ''), memberEmail: String(member.email || ''), memberUsername: String(member.username || ''), submittedBy: uid, packageId: null, itemsText, bv: quote.totalBv, expectedAmount: quote.subtotal, amountPaid, payerName, paidAt, submittedAt: now, status: 'submitted', rejectionReason: null, verifiedBy: null, verifiedAt: null } as any, { session });
       });
     } catch (e: any) {
       throw e?.code === 11000 ? new Error('This Transaction ID has already been submitted.') : e;

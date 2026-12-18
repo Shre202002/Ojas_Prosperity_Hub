@@ -2,10 +2,36 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
 import { collection } from '@/lib/mongodb';
 import { hashPassword as hash, verifyPassword as valid } from '@/lib/password-hash';
+import { isValidUsername, normalizeUsername } from '@/lib/username';
 
 export const runtime = 'nodejs';
 const superAdminEmail = () => String(process.env.SUPER_ADMIN_EMAIL || process.env.SUPERADMIN_EMAIL || '').trim().toLowerCase();
 async function sessionUser(request: NextRequest) { const token = request.headers.get('authorization')?.replace(/^Bearer /, ''); return token ? (await collection<any>('sessions')).findOne({ token, expiresAt: { $gt: new Date() } }) : null; }
-export async function GET(request: NextRequest) { const session = await sessionUser(request); return session ? NextResponse.json({ user: { uid: session.uid, email: session.email, displayName: session.displayName, role: session.role } }) : NextResponse.json({ error: 'Authentication required.' }, { status: 401 }); }
-export async function POST(request: NextRequest) { try { const { mode, email: rawEmail, password, name, phone: rawPhone } = await request.json(); const email = String(rawEmail || '').trim().toLowerCase(); if (!email || String(password || '').length < 6) throw new Error('Valid email and password are required.'); const users = await collection<any>('users'); let user = await users.findOne({ email }); if (mode === 'register') { if (user) throw new Error('Email is already registered.'); user = { uid: randomBytes(16).toString('hex'), email, name: name || email.split('@')[0], passwordHash: hash(password), role: email === superAdminEmail() ? 'admin' : 'user', createdAt: new Date() }; await users.insertOne(user); } else if (!user || !valid(password, user.passwordHash)) throw new Error('Invalid email or password.'); const token = randomBytes(32).toString('hex'); await (await collection('sessions')).insertOne({ token, uid: user.uid, email: user.email, displayName: user.name, role: user.role, expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30) }); return NextResponse.json({ token, user: { uid: user.uid, email: user.email, displayName: user.name, role: user.role } }); } catch (error: any) { return NextResponse.json({ error: error.message || 'Authentication failed.' }, { status: 400 }); } }
+const publicUser = (u: any) => ({ uid: u.uid, email: u.email || null, username: u.username || null, displayName: u.displayName ?? u.name, role: u.role });
+export async function GET(request: NextRequest) { const session = await sessionUser(request); return session ? NextResponse.json({ user: publicUser(session) }) : NextResponse.json({ error: 'Authentication required.' }, { status: 401 }); }
+export async function POST(request: NextRequest) {
+  try {
+    const { mode, email: rawEmail, username: rawUsername, identifier: rawIdentifier, password, name } = await request.json();
+    if (String(password || '').length < 6) throw new Error('Password must be at least 6 characters.');
+    const users = await collection<any>('users');
+    let user: any;
+    if (mode === 'register') {
+      const username = normalizeUsername(rawUsername), email = String(rawEmail || '').trim().toLowerCase();
+      if (username) {
+        if (!isValidUsername(username)) throw new Error('Username must be 3-20 characters: letters, numbers, _ or . and start with a letter.');
+        if (await users.findOne({ username })) throw new Error('This username is already taken.');
+      } else if (!email) throw new Error('A username is required.');
+      else if (await users.findOne({ email })) throw new Error('Email is already registered.');
+      user = { uid: randomBytes(16).toString('hex'), email: email || null, ...(username ? { username } : {}), name: name || username || email.split('@')[0], passwordHash: hash(password), role: email && email === superAdminEmail() ? 'admin' : 'user', createdAt: new Date() };
+      await users.insertOne(user);
+    } else {
+      const id = String(rawIdentifier ?? rawEmail ?? '').trim().toLowerCase();
+      user = id ? await users.findOne(id.includes('@') ? { email: id } : { username: id }) : null;
+      if (!user || !valid(password, user.passwordHash)) throw new Error('Invalid username or password.');
+    }
+    const token = randomBytes(32).toString('hex');
+    await (await collection('sessions')).insertOne({ token, uid: user.uid, email: user.email || null, username: user.username || null, displayName: user.name, role: user.role, expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30) });
+    return NextResponse.json({ token, user: publicUser({ ...user, displayName: user.name }) });
+  } catch (error: any) { return NextResponse.json({ error: error.message || 'Authentication failed.' }, { status: 400 }); }
+}
 export async function DELETE(request: NextRequest) { const token = request.headers.get('authorization')?.replace(/^Bearer /, ''); if (token) await (await collection('sessions')).deleteOne({ token }); return NextResponse.json({ success: true }); }

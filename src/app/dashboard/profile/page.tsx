@@ -131,17 +131,17 @@ export default function ProfilePage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="email">Email Address</Label>
+                <Label htmlFor="email">{user?.email ? 'Email Address' : 'Username'}</Label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
                   <Input 
                     id="email" 
                     className="pl-10 bg-muted/50 cursor-not-allowed" 
-                    value={user?.email || ''} 
+                    value={user?.email || user?.username || ''} 
                     disabled 
                   />
                 </div>
-                <p className="text-[10px] text-muted-foreground px-1">Email cannot be changed.</p>
+                <p className="text-[10px] text-muted-foreground px-1">Cannot be changed.</p>
               </div>
             </div>
 
@@ -181,14 +181,14 @@ export default function ProfilePage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            To change your password, we will send a secure link to your registered email address.
+            {user?.email ? 'To change your password, we will send a secure link to your registered email address.' : 'Your account has no email. To change your password, contact us and the admin will set a new one for you.'}
           </p>
           <div className="flex flex-col sm:flex-row gap-4">
             <Button 
               variant="outline" 
               className="flex-1 h-12 font-bold gap-2 border-primary/20 hover:bg-primary/10 text-primary"
               onClick={handlePasswordReset}
-              disabled={resetting}
+              disabled={resetting || !user?.email}
             >
               {resetting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
               Send Password Reset Email
