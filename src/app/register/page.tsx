@@ -106,12 +106,9 @@ function RegisterPageContent() {
         if (!owner.uid) {
           setSponsorData(null); setSponsorPosition(null);
           setKycError('Invalid referral: Sponsor profile not found.');
-        } else if (owner.rank === 'Admin' || owner.activated) {
+        } else {
           setSponsorData(owner);
           setSponsorPosition(referral.position || null);
-        } else {
-          setSponsorData(null); setSponsorPosition(null);
-          setKycError('This referral code is not active yet. The sponsor must activate their account first.');
         }
       } else {
         setSponsorData(null); setSponsorPosition(null);

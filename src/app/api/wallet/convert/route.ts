@@ -5,6 +5,7 @@ import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { recordWalletTransaction, conversionEntries } from '@/lib/wallet-transactions';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { feeBreakdown } from '@/lib/wallet-fees';
+import { isActivated } from '@/lib/activation';
 
 export const runtime = 'nodejs';
 
@@ -15,6 +16,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const amount = Number(body.bvAmount);
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid BV amount.');
+    const me = await (await collection<any>('distributors')).findOne({ uid: user.uid });
+    if (!isActivated(me)) throw new Error('Activate your account to convert your held commission to rupees.');
     const requestId = typeof body.requestId === 'string' ? body.requestId.slice(0, 64) : '';
     const conversions = await collection<any>('conversions');
     if (requestId) { // a double click or retry returns the first result instead of converting twice

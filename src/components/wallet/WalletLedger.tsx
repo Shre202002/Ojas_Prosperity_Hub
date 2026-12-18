@@ -36,6 +36,7 @@ export function MemberWalletPage() {
   if (loading) return <Loading />;
   if (error || !result) return <ErrorState message={error || 'Could not load wallet.'} onRetry={() => { setLoading(true); load(); }} />;
   const { balances, totals, transactions, commissions } = result.data;
+  const activated = result.data.activated !== false;
   const bvBalance = Number(balances.commissionBvBalance || 0), inrBalance = Number(balances.withdrawableBalance || 0);
   return (
     <WalletShell title="My Wallet" description="Your BV wallet, rupee wallet and transfers">
@@ -44,7 +45,7 @@ export function MemberWalletPage() {
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">BV wallet</p>
           <p className="font-mono-data text-3xl font-bold text-accent">{bvBalance.toLocaleString('en-IN')} <span className="text-base font-semibold">BV</span></p>
           <p className="text-sm text-muted-foreground">Joining and matching bonuses arrive here. {bvBalance.toLocaleString('en-IN')} BV = {money(bvBalance * rate)} before the 15% deductions (1 BV = ₹{rate.toFixed(2)}).</p>
-          <Button className="w-full gap-2 sm:w-auto" disabled={bvBalance <= 0} onClick={() => setConvertOpen(true)}><Coins className="h-4 w-4" />Get money to rupee wallet</Button>
+          {activated ? <Button className="w-full gap-2 sm:w-auto" disabled={bvBalance <= 0} onClick={() => setConvertOpen(true)}><Coins className="h-4 w-4" />Get money to rupee wallet</Button> : <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p>These earnings are on hold. Activate your account by buying a plan to convert and withdraw them.</p><a href="/dashboard/activate" className="font-semibold underline underline-offset-4">Activate now</a></div>}
         </CardContent></Card>
         <Card className="border-none shadow-md"><CardContent className="space-y-3 p-4 sm:p-6">
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Rupee (INR) wallet</p>

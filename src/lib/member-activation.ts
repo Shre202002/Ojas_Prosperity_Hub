@@ -69,7 +69,7 @@ export async function tryAutoActivate(uid: string): Promise<boolean> {
       else if (!(error instanceof ActivationError && /already activated/.test(error.message))) console.error('[auto-activate]', uid, error?.message);
       return false;
     }
-    await notify(uid, { type: 'account_activated', title: 'Your account is activated', body: 'Your payment was verified and your documents are in. Your referral links are now unlocked.', link: '/dashboard' });
+    await notify(uid, { type: 'account_activated', title: 'Your account is activated', body: 'Your payment was verified and your documents are in. Any earnings that were on hold are now available to convert and withdraw.', link: '/dashboard' });
     return true;
   } catch (error: any) { console.error('[auto-activate]', uid, error?.message); return false; }
 }

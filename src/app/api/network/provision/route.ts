@@ -5,7 +5,6 @@ import { requireUser } from '@/lib/server-auth';
 import { getPackageConfig } from '@/lib/package-config';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { autoMatchForOwner, createMatchingLots } from '@/lib/matching';
-import { isActivated } from '@/lib/activation';
 import { creditDirectSponsor } from '@/lib/network-activation';
 import { hashPassword } from '@/lib/password-hash';
 import { isValidUsername, normalizeUsername } from '@/lib/username';
@@ -38,7 +37,6 @@ export async function POST(request: NextRequest) {
         if (await db0.collection('users').findOne({ username: un })) throw new HttpError(400, 'This username is already taken.');
         const par: any = await db0.collection('distributors').findOne({ uid: String(body.parentId || '') });
         if (!par || !['left', 'right'].includes(body.side) || par[`${body.side}ChildId`]) throw new HttpError(400, 'That slot is not open.');
-        if (!isActivated(par)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
         return NextResponse.json({ ok: true });
       }
     }
@@ -107,7 +105,6 @@ export async function POST(request: NextRequest) {
           parent = await distributors.findOne({ uid: body.parentId }, { session });
           if (!parent) throw new HttpError(400, 'Placement member not found.');
           if (parent[`${side}ChildId`]) throw new HttpError(400, 'That slot is no longer open.');
-          if (!isActivated(parent)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
           let up: any = parent, hops = 0;
           while (up && up.uid !== token.uid && up.parentId && hops++ < 5000) up = await distributors.findOne({ uid: up.parentId }, { session });
           if (!up || up.uid !== token.uid) throw new HttpError(400, 'Placement member is not in your tree.');
@@ -116,7 +113,7 @@ export async function POST(request: NextRequest) {
           const referral = await db.collection('referralCodes').findOne({ code: String(body.sponsorCode || '').trim().toUpperCase().replace(/^OJAS-/, 'SJAPL-') }, { session });
           if (!referral?.ownerId || !['left', 'right'].includes(referral.position)) throw new Error('A valid referral code is required.');
           const sponsor = await distributors.findOne({ uid: referral.ownerId }, { session });
-          if (!sponsor || !isActivated(sponsor)) throw new HttpError(400, 'This sponsor must activate their account before referring new members.');
+          if (!sponsor) throw new HttpError(400, 'Sponsor profile not found.');
           sponsorId = referral.ownerId; position = referral.position;
           // Admin may start placement from any member, but only inside the leg the referral code belongs to.
           let candidateId = sponsorId;
@@ -124,7 +121,6 @@ export async function POST(request: NextRequest) {
           if (under && under !== sponsorId) {
             const target = await distributors.findOne({ uid: under }, { session });
             if (sponsor.rank !== 'Admin' || !target || target.leg !== position) throw new Error('Placement member not found on this referral leg.');
-            if (!isActivated(target)) throw new HttpError(400, 'This member must activate their account before anyone can be added under them.');
             candidateId = under;
           }
           // Outer-leg spillover: left goes left-to-left, right goes right-to-right.

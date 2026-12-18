@@ -45,7 +45,7 @@ export default function NetworkPage() {
 
       <div className="bg-card px-4 py-3 sm:px-6 rounded-2xl border flex items-center gap-3 text-sm font-medium text-muted-foreground shadow-sm w-full sm:w-fit">
         <Info className="w-4 h-4 text-primary" />
-        <span>Node expansion is restricted to your own downline.{isActivated(me) ? ' Click an open slot to add a member.' : ''}</span>
+        <span>Node expansion is restricted to your own downline.{me?.kycStatus === 'verified' || isActivated(me) ? ' Click an open slot to add a member.' : ''}</span>
       </div>
 
       <Card className="border-none shadow-xl bg-card/50 backdrop-blur-md overflow-hidden">
@@ -54,7 +54,7 @@ export default function NetworkPage() {
           <CardDescription>Your left and right legs, with team counts on each side.</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          <GenealogyTree rootId={user.uid} addMemberAs={isActivated(me) ? user.uid : undefined} />
+          <GenealogyTree rootId={user.uid} addMemberAs={me?.kycStatus === 'verified' || me?.rank === 'Admin' ? user.uid : undefined} />
         </CardContent>
       </Card>
     </div>

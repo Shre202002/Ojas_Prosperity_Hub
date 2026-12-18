@@ -171,12 +171,6 @@ export default function DashboardPage() {
 
         <GlassCard className="xl:col-span-1">
           <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Your Branch Links</h3><Layers className="h-4 w-4" style={{ color: 'var(--vx-accent)' }} /></div>
-          {!isAdmin && !isActivated(distributor) ? (
-            <p className="mt-4 text-sm" style={{ color: 'var(--vx-mute)' }}>
-              Activate your account (phone number, plan and documents) to unlock your referral links.{' '}
-              <Link href="/dashboard/activate" className="font-semibold underline underline-offset-4" style={{ color: 'var(--vx-accent)' }}>Activate now</Link>
-            </p>
-          ) : (
             <div className="mt-4 space-y-3">
               {(['left', 'right'] as const).map((position) => {
                 const code = position === 'left' ? distributor.leftReferralCode : distributor.rightReferralCode;
@@ -188,8 +182,10 @@ export default function DashboardPage() {
                   </div>
                 );
               })}
+            {!isAdmin && !isActivated(distributor) && (
+              <p className="text-xs" style={{ color: 'var(--vx-mute)' }}>Your earnings from these links are held until you{' '}<Link href="/dashboard/activate" className="font-semibold underline underline-offset-4" style={{ color: 'var(--vx-accent)' }}>activate your account</Link>.</p>
+            )}
             </div>
-          )}
         </GlassCard>
 
         <GlassCard className="lg:col-span-2 xl:col-span-3">

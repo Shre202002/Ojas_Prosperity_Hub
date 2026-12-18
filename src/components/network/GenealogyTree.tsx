@@ -94,7 +94,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
   const kyc = String(node.kycStatus || 'none');
 
   // New members can only extend this member's own leg: left-leg members grow left, right-leg members grow right.
-  const joinCode = !activated ? undefined : node.leg === 'left' ? joinCodes?.left : node.leg === 'right' ? joinCodes?.right : undefined;
+  const joinCode = node.leg === 'left' ? joinCodes?.left : node.leg === 'right' ? joinCodes?.right : undefined;
   const copyJoinLink = () => {
     navigator.clipboard.writeText(`${window.location.origin}/register?ref=${joinCode}&under=${node.uid}`);
     toast({ title: 'Join link copied', description: `New member will be placed on the ${node.leg} side below ${node.name}.` });
@@ -154,10 +154,10 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
         </div>
       </div>
 
-      {((isExpanded && hasChildren) || (!hasChildren && addSlot && activated)) && (
+      {((isExpanded && hasChildren) || (!hasChildren && addSlot)) && (
         <ul>
-          {node.leftChildId ? <TreeNode id={node.leftChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Left" onAdd={addSlot && activated ? () => addSlot(node.uid, node.name, 'left') : undefined} />}
-          {node.rightChildId ? <TreeNode id={node.rightChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Right" onAdd={addSlot && activated ? () => addSlot(node.uid, node.name, 'right') : undefined} />}
+          {node.leftChildId ? <TreeNode id={node.leftChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Left" onAdd={addSlot ? () => addSlot(node.uid, node.name, 'left') : undefined} />}
+          {node.rightChildId ? <TreeNode id={node.rightChildId} level={level + 1} unrestricted={unrestricted} joinCodes={joinCodes} /> : <EmptyNode position="Right" onAdd={addSlot ? () => addSlot(node.uid, node.name, 'right') : undefined} />}
         </ul>
       )}
     </li>

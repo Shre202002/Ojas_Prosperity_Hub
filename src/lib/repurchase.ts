@@ -2,7 +2,6 @@ import type { ClientSession, Db } from 'mongodb';
 import { getProductsByIds } from './catalog';
 import { getActiveBvRate } from './package-config';
 import { REPURCHASE_LEVEL_RATES } from './mlm-constants';
-import { isActivated } from './activation';
 import { appendCompanyLedger } from './company-ledger';
 import { recordWalletTransaction, repurchaseCommissionEntry } from './wallet-transactions';
 
@@ -30,7 +29,7 @@ export async function buildRepurchaseQuote(items: { id: string; qty: number }[])
 /**
  * Pays the 10-level repurchase commission (brochure page 29) up the SPONSOR line of the buyer: Level 1 = direct sponsor 20%,
  * L2 10%, L3 7%, L4 5%, L5 4%, L6-10 3% of the repurchase BV, credited to each sponsor's BV wallet. A sponsor who is not activated
- * earns nothing for their level. Idempotent per (order, level). Call inside the verification transaction.
+ * still earns it; it is held until they activate (conversion and withdrawal are blocked). Idempotent per (order, level). Call inside the verification transaction.
  */
 export async function creditRepurchaseCommissions({ db, session, buyerId, orderId, bv, now }: { db: Db; session: ClientSession; buyerId: string; orderId: string; bv: number; now: Date }) {
   const rate = Number((await getActiveBvRate()).rate);
@@ -45,7 +44,6 @@ export async function creditRepurchaseCommissions({ db, session, buyerId, orderI
     const sponsor = await distributors.findOne({ uid: sponsorId }, { session });
     if (!sponsor) break;
     node = sponsor;
-    if (!isActivated(sponsor)) continue;
     const commissionKey = `${orderId}:repurchase:L${level}`;
     if (await db.collection('commissions').findOne({ commissionKey }, { session })) continue;
     const commissionRate = REPURCHASE_LEVEL_RATES[level - 1];

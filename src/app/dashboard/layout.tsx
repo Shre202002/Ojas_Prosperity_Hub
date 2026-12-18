@@ -224,7 +224,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             <main className="min-w-0 flex-1 pb-4">
               {distributor && !isAdmin && !isActivated(distributor) && pathname !== '/dashboard/activate' && pathname !== '/dashboard/kyc' && (
-                <Link href="/dashboard/activate" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"><span className="sm:hidden">Activate your account to unlock your referral links.</span><span className="hidden sm:inline">Your account is not activated yet. Add your phone number, pay for a plan by QR (verified within 12-24 hours) and upload your documents to unlock your referral links.</span><span className="font-bold underline underline-offset-4">Activate now</span></Link>
+                <Link href="/dashboard/activate" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"><span className="sm:hidden">Activate your account to withdraw your earnings.</span><span className="hidden sm:inline">Your account is not activated yet. You can share your links and earn already; earnings are held until you buy a plan (phone number, QR payment verified in 12-24 hours, and documents).</span><span className="font-bold underline underline-offset-4">Activate now</span></Link>
               )}
               {isHome ? children : <div className="vx-panel p-3 sm:p-5 lg:p-6">{children}</div>}
             </main>
