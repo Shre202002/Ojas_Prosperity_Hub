@@ -1,3 +1,4 @@
+import { nextPayoutAt } from '@/lib/payout-run';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server-auth';
 import { getMongoDb } from '@/lib/mongodb';
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
     const commissionBvBalance = Number(distributor.commissionBvBalance || 0);
     const convertedIncentiveBalance = Number(distributor.convertedIncentiveBalance || 0);
     return NextResponse.json({
-      data: { activated: Boolean(distributor.rank === 'Admin' || distributor.activatedAt || distributor.packageId), purchasedBvBalance, commissionBvBalance, convertedIncentiveBalance, shoppingWallet: distributor.shoppingBalance || 0, withdrawableBalance: convertedIncentiveBalance, personalPaidPurchases: paid[0]?.amount || 0, personalCommissions: credited[0]?.amount || 0, balances: { purchasedBvBalance, commissionBvBalance, convertedIncentiveBalance, shoppingWallet: distributor.shoppingBalance || 0, withdrawableBalance: convertedIncentiveBalance }, totals: { personalPaidPurchases: paid[0]?.amount || 0, personalCommissions: credited[0]?.amount || 0, paidPurchases: paid[0]?.amount || 0, creditedIncome: credited[0]?.amount || 0, pendingCount: pending, failedCount: failed }, transactions, commissions, conversions, withdrawals },
+      data: { payout: { nextAt: nextPayoutAt(), capInr: (await db.collection<any>('packages').findOne({ id: distributor.packageId }))?.cappingInr ?? null, upi: distributor.payoutUpi || null }, activated: Boolean(distributor.rank === 'Admin' || distributor.activatedAt || distributor.packageId), purchasedBvBalance, commissionBvBalance, convertedIncentiveBalance, shoppingWallet: distributor.shoppingBalance || 0, withdrawableBalance: convertedIncentiveBalance, personalPaidPurchases: paid[0]?.amount || 0, personalCommissions: credited[0]?.amount || 0, balances: { purchasedBvBalance, commissionBvBalance, convertedIncentiveBalance, shoppingWallet: distributor.shoppingBalance || 0, withdrawableBalance: convertedIncentiveBalance }, totals: { personalPaidPurchases: paid[0]?.amount || 0, personalCommissions: credited[0]?.amount || 0, paidPurchases: paid[0]?.amount || 0, creditedIncome: credited[0]?.amount || 0, pendingCount: pending, failedCount: failed }, transactions, commissions, conversions, withdrawals },
       pagination: { page, limit, transactionCount, commissionCount },
     });
   } catch (error: any) {

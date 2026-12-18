@@ -1,6 +1,6 @@
 import { collection } from './mongodb';
 
-export type StoredPackage = { id: string; name: string; bv: number; description: string; active: boolean };
+export type StoredPackage = { id: string; name: string; bv: number; description: string; active: boolean; /** Most a member on this plan is paid per 12-hour payout, in rupees. Empty / 0 = no capping. */ cappingInr?: number | null };
 export type PackageView = StoredPackage & { price: number; bvRate: number; currency: string };
 
 function roundMoney(value: number) { return Math.round(value * 100) / 100; }

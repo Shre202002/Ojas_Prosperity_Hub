@@ -59,7 +59,15 @@ async function seedKyc(uid) {
   const doc = { url: 'x', fileId: 'x', path: '/x', filename: 'x.png', mime: 'image/png', size: 1 };
   await db.collection('kycSubmissions').insertOne({ id: `KYC_${uid}`, distributorId: uid, idProof: doc, addressProof: doc, selfie: doc, status: 'submitted', submittedAt: new Date() });
 }
-const planBody = (utr, extra = {}) => ({ packageId: 'basic', items: [{ id: 'p1', qty: 2 }], utr, amountPaid: 5000, paidAt: new Date().toISOString(), phone: nextPhone(), payerName: 'Test Payer', ...extra });
+const planBody = (utr, extra = {}) => ({ packageId: 'basic', items: [{ id: 'p1', qty: 2 }], utr, amountPaid: 5000, paidAt: new Date().toISOString(), phone: nextPhone(), payerName: 'Test Payer', payoutUpi: 'tester@upi', ...extra });
+let slotSeq = 0;
+/** Runs one automatic payout slot (a fresh, unique slot id each time) as the Super Admin and returns the stored run. */
+async function runSlot(slotId = `2031-01-${String(++slotSeq).padStart(2, '0')}T12`) {
+  const r = await api('POST', '/api/admin/payout-runs', { token: ctx.admin.token, json: { slotId } });
+  assert.equal(r.status, 200, say(r));
+  return { res: r.body, slotId, run: await db.collection('payoutRuns').findOne({ _id: slotId }) };
+}
+const lineOf = (run, uid) => run.lines.find((l) => l.uid === uid);
 /** Full activation path: QR payment submitted by the member, documents on file, Super Admin verifies, auto-activation runs. */
 async function activate(user) {
   const sub = await api('POST', '/api/payments/qr', { token: user.token, json: planBody(nextUtr()) });
@@ -89,7 +97,7 @@ before(async () => {
     ...process.env,
     MONGODB_DB: TEST_DB, SUPER_ADMIN_EMAIL: ADMIN_EMAIL, SUPERADMIN_EMAIL: ADMIN_EMAIL,
     Imagekit_PRIVATE_KEY: '', SMTP_USER: '', SMTP_PASS: '', RAZORPAYX_ACCOUNT_NUMBER: '', RAZORPAYX_KEY_ID: '', RAZORPAYX_KEY_SECRET: '',
-    APP_URL: BASE,
+    APP_URL: BASE, CRON_SECRET: 'it-cron-secret',
   };
   server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--turbopack', '-p', String(PORT)], { env, cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', (d) => (serverLog += d)); server.stderr.on('data', (d) => (serverLog += d));
@@ -200,7 +208,7 @@ describe('F3 QR payment, Super Admin verification and auto-activation', () => {
   it('F3-01 validation: bad transaction id, missing phone, wrong products, no products', async () => {
     const t = ctx.q.token;
     const bad = async (patch) => { const r = await api('POST', '/api/payments/qr', { token: t, json: planBody(nextUtr(), patch) }); assert.equal(r.status, 400, say(r)); return r; };
-    await bad({ utr: 'ab' }); await bad({ phone: '12345' }); await bad({ amountPaid: 0 }); await bad({ payerName: '' });
+    await bad({ payoutUpi: 'nope' }); await bad({ payoutUpi: '' }); await bad({ utr: 'ab' }); await bad({ phone: '12345' }); await bad({ amountPaid: 0 }); await bad({ payerName: '' });
     await bad({ items: [{ id: 'p1', qty: 1 }] }); // 1250 BV does not fill a 2500 BV plan
     await bad({ items: [] }); await bad({ packageId: 'nope' });
   });
@@ -284,25 +292,29 @@ describe('F4 Unactivated member builds a team; earnings are held until activatio
     assert.equal(await sumBv(ctx.B.uid, 'matching'), 750);
     assert.equal((await dist(ctx.B.uid)).commissionBvBalance, 1250);
   });
-  it('F4-04 B cannot convert to rupees or withdraw while not activated', async () => {
+  it('F4-04 B cannot get money while not activated: manual endpoints are off and the payout run skips B', async () => {
     const c = await api('POST', '/api/wallet/convert', { token: ctx.B.token, json: { bvAmount: 100, requestId: rnd() } });
-    assert.equal(c.status, 400, say(c)); assert.match(c.body.error, /activate/i);
+    assert.equal(c.status, 403, say(c)); assert.match(c.body.error, /automatic/i);
     const w = await api('POST', '/api/wallet/withdraw', { token: ctx.B.token, json: { amount: 200, method: 'upi', accountDetails: { upi: 'btester@upi' } } });
-    assert.equal(w.status, 400, say(w)); assert.match(w.body.error, /activate/i);
-    assert.equal((await dist(ctx.B.uid)).commissionBvBalance, 1250, 'nothing was taken');
+    assert.equal(w.status, 403, say(w));
+    const { run } = await runSlot();
+    assert.equal(lineOf(run, ctx.B.uid).skipped, 'not_activated');
+    assert.equal((await dist(ctx.B.uid)).commissionBvBalance, 1250, 'earnings stay held');
   });
   it('F4-05 wallet API tells the page B is not activated', async () => {
     const r = await api('GET', '/api/wallet', { token: ctx.B.token });
     assert.equal(r.status, 200, say(r)); assert.equal(r.body.data.activated, false, JSON.stringify(r.body.data).slice(0, 300));
   });
-  it('F4-06 after B activates, the held 500 BV converts with the 15% deduction (10 + 2 + 3)', async () => {
+  it('F4-06 after B activates, the held 1,250 BV is paid out automatically (no cap on the plan yet): 15% deductions, transfer to B\'s UPI', async () => {
     await activate(ctx.B);
-    const c = await api('POST', '/api/wallet/convert', { token: ctx.B.token, json: { bvAmount: 500, requestId: rnd() } });
-    assert.equal(c.status, 200, say(c));
-    assert.equal(c.body.grossInr, 1000); assert.equal(c.body.totalFee, 150); assert.equal(c.body.rupeeAmount, 850);
-    const d = await dist(ctx.B.uid); assert.equal(d.convertedIncentiveBalance, 850);
-    const conv = await db.collection('conversions').findOne({ userId: ctx.B.uid });
-    assert.deepEqual([conv.adminFee, conv.tdsFee, conv.ebsFee], [100, 20, 30]);
+    const { run } = await runSlot();
+    const l = lineOf(run, ctx.B.uid);
+    assert.equal(l.payBv, 1250); assert.equal(l.forfeitBv, 0); assert.equal(l.grossInr, 2500); assert.equal(l.feesInr, 375); assert.equal(l.sendInr, 2125);
+    const w = await db.collection('withdrawals').findOne({ userId: ctx.B.uid, auto: true });
+    assert.equal(w.amount, 2125); assert.equal(w.status, 'pending'); assert.equal(w.accountDetails.upi, 'tester@upi');
+    assert.equal((await dist(ctx.B.uid)).commissionBvBalance, 0);
+    const conv = await db.collection('conversions').findOne({ userId: ctx.B.uid, source: 'auto_payout' });
+    assert.deepEqual([conv.adminFee, conv.tdsFee, conv.ebsFee], [250, 50, 75]);
   });
 });
 
@@ -333,70 +345,61 @@ describe('F5 Automatic matching bonus', () => {
 });
 
 // ================================================================ F6
-describe('F6 Wallet conversion and withdrawals', () => {
+describe('F6 Automatic payouts to UPI: transfer requests, idempotency, rejection refund', () => {
   before(async () => {
     ctx.W = await joinFree(ctx.admin.left, 'wmem'); await activate(ctx.W);
-    await db.collection('distributors').updateOne({ uid: ctx.W.uid }, { $set: { kycStatus: 'verified', commissionBvBalance: 1000 } });
+    await db.collection('distributors').updateOne({ uid: ctx.W.uid }, { $set: { commissionBvBalance: 1000 } });
   });
-  it('F6-01 convert: more than the balance is refused; invalid amount is refused', async () => {
-    assert.equal((await api('POST', '/api/wallet/convert', { token: ctx.W.token, json: { bvAmount: 99999, requestId: rnd() } })).status, 400);
-    assert.equal((await api('POST', '/api/wallet/convert', { token: ctx.W.token, json: { bvAmount: -5 } })).status, 400);
-    denied(await api('POST', '/api/wallet/convert', { json: { bvAmount: 10 } }));
+  it('F6-01 manual convert and withdraw are switched off (payouts are automatic)', async () => {
+    const c = await api('POST', '/api/wallet/convert', { token: ctx.W.token, json: { bvAmount: 100, requestId: rnd() } });
+    const w = await api('POST', '/api/wallet/withdraw', { token: ctx.W.token, json: { amount: 500, method: 'upi', accountDetails: { upi: 'wtester@upi' } } });
+    assert.equal(c.status, 403, say(c)); assert.equal(w.status, 403, say(w)); assert.match(w.body.error, /12 noon and 12 midnight/);
+    denied(await api('GET', '/api/wallet')); // anonymous
   });
-  it('F6-02 convert is idempotent per requestId (double click converts once)', async () => {
-    const requestId = rnd();
-    const a = await api('POST', '/api/wallet/convert', { token: ctx.W.token, json: { bvAmount: 1000, requestId } });
-    const b = await api('POST', '/api/wallet/convert', { token: ctx.W.token, json: { bvAmount: 1000, requestId } });
-    assert.equal(a.status, 200, say(a)); assert.equal(b.status, 200, say(b)); assert.equal(a.body.rupeeAmount, 1700);
-    const d = await dist(ctx.W.uid); assert.equal(d.convertedIncentiveBalance, 1700); assert.equal(d.commissionBvBalance, 0);
+  it('F6-02 a payout run creates the transfer request: 1,000 BV = Rs 2,000, minus 15% = Rs 1,700, to the member UPI', async () => {
+    const { run, slotId } = await runSlot(); ctx.slotW = slotId;
+    const l = lineOf(run, ctx.W.uid);
+    assert.equal(l.grossInr, 2000); assert.equal(l.feesInr, 300); assert.equal(l.sendInr, 1700); assert.equal(l.upi, 'tester@upi');
+    ctx.wd = await db.collection('withdrawals').findOne({ userId: ctx.W.uid, auto: true });
+    assert.equal(ctx.wd.amount, 1700); assert.equal(ctx.wd.status, 'pending'); assert.equal(ctx.wd.runId, slotId);
+    const d = await dist(ctx.W.uid); assert.equal(d.commissionBvBalance, 0); assert.equal(d.convertedIncentiveBalance, 0);
+    const feeRows = await db.collection('companyLedger').countDocuments({ userId: ctx.W.uid, entryType: /^conversion_fee_/ });
+    assert.equal(feeRows, 3);
   });
-  it('F6-03 withdrawal validation: UPI format, minimum, maximum per transfer (Rs 2,500)', async () => {
-    const w = (amount, upi = 'wtester@upi') => api('POST', '/api/wallet/withdraw', { token: ctx.W.token, json: { amount, method: 'upi', accountDetails: { upi } } });
-    assert.equal((await w(500, 'not-a-upi')).status, 400);
-    const low = await w(50); assert.equal(low.status, 400, say(low));
-    const high = await w(2600); assert.equal(high.status, 400, say(high)); assert.match(high.body.error, /maximum/i);
-    assert.equal((await w(500.555)).status, 400);
+  it('F6-03 running the same slot again pays nobody twice', async () => {
+    await db.collection('distributors').updateOne({ uid: ctx.W.uid }, { $set: { commissionBvBalance: 400 } });
+    const again = await runSlot(ctx.slotW);
+    assert.equal(again.res.alreadyRun, true);
+    assert.equal(await db.collection('withdrawals').countDocuments({ userId: ctx.W.uid, auto: true }), 1);
+    assert.equal((await dist(ctx.W.uid)).commissionBvBalance, 400, 'untouched');
   });
-  it('F6-04 KYC must be verified before withdrawing', async () => {
-    await db.collection('distributors').updateOne({ uid: ctx.W.uid }, { $set: { kycStatus: 'pending' } });
-    const r = await api('POST', '/api/wallet/withdraw', { token: ctx.W.token, json: { amount: 500, method: 'upi', accountDetails: { upi: 'wtester@upi' } } });
-    assert.equal(r.status, 400, say(r)); assert.match(r.body.error, /KYC/i);
-    await db.collection('distributors').updateOne({ uid: ctx.W.uid }, { $set: { kycStatus: 'verified' } });
-  });
-  it('F6-05 a valid request debits the rupee wallet at once; only one open request at a time', async () => {
-    const r = await api('POST', '/api/wallet/withdraw', { token: ctx.W.token, json: { amount: 500, method: 'upi', accountDetails: { upi: 'wtester@upi' } } });
-    assert.equal(r.status, 201, say(r)); assert.equal((await dist(ctx.W.uid)).convertedIncentiveBalance, 1200);
-    const again = await api('POST', '/api/wallet/withdraw', { token: ctx.W.token, json: { amount: 500, method: 'upi', accountDetails: { upi: 'wtester@upi' } } });
-    assert.equal(again.status, 400, say(again)); assert.match(again.body.error, /already have/i);
-    assert.equal((await dist(ctx.W.uid)).convertedIncentiveBalance, 1200, 'failed attempt must not debit');
-    ctx.wd = await db.collection('withdrawals').findOne({ userId: ctx.W.uid });
-    assert.equal(ctx.wd.status, 'pending');
-  });
-  it('F6-06 the Super Admin marks it paid: member is notified and the 12-hour lock starts', async () => {
+  it('F6-04 the member sees the payout, was notified, and the Super Admin marks it paid', async () => {
+    const hist = await api('GET', '/api/wallet/withdraw', { token: ctx.W.token });
+    assert.equal(hist.status, 200, say(hist)); assert.equal(hist.body.data[0].auto, true); assert.equal(hist.body.data[0].earnedBv, 1000);
+    const notes = await api('GET', '/api/notifications', { token: ctx.W.token });
+    assert.ok(notes.body.data.some((n) => n.type === 'payout_created'), JSON.stringify(notes.body.data.map((n) => n.type)));
     const form = new FormData(); form.set('id', String(ctx.wd._id)); form.set('transactionId', `TRX${rnd()}`);
     const pay = await api('POST', '/api/admin/withdrawals/pay', { token: ctx.admin.token, form });
     assert.equal(pay.status, 200, say(pay));
     assert.equal((await db.collection('withdrawals').findOne({ _id: ctx.wd._id })).status, 'paid');
-    const notes = await api('GET', '/api/notifications', { token: ctx.W.token });
-    assert.ok(notes.body.data.length > 0, 'member has notifications');
-    const next = await api('POST', '/api/wallet/withdraw', { token: ctx.W.token, json: { amount: 200, method: 'upi', accountDetails: { upi: 'wtester@upi' } } });
-    assert.equal(next.status, 400, say(next)); assert.match(next.body.error, /locked/i);
-    const info = await api('GET', '/api/wallet/withdraw', { token: ctx.W.token });
-    assert.equal(info.body.limits.locked, true); assert.equal(info.body.limits.max, 2500);
   });
-  it('F6-07 a rejected request refunds the rupee wallet', async () => {
-    await db.collection('withdrawals').updateMany({ userId: ctx.W.uid }, { $set: { paidAt: new Date(Date.now() - 13 * 3_600_000) } }); // lock expired
-    const r = await api('POST', '/api/wallet/withdraw', { token: ctx.W.token, json: { amount: 300, method: 'upi', accountDetails: { upi: 'wtester@upi' } } });
-    assert.equal(r.status, 201, say(r));
-    const bal = (await dist(ctx.W.uid)).convertedIncentiveBalance;
-    const row = await db.collection('withdrawals').findOne({ userId: ctx.W.uid, status: 'pending' });
+  it('F6-05 a rejected payout refunds the rupee wallet and the next run sends it again', async () => {
+    const { run } = await runSlot();
+    const l = lineOf(run, ctx.W.uid); assert.equal(l.sendInr, 680, 'next run pays the 400 BV (Rs 800 - 15%)');
+    const row = await db.collection('withdrawals').findOne({ _id: new (await import('mongodb')).ObjectId(l.withdrawalId) });
     const rej = await api('PATCH', '/api/admin/withdrawals', { token: ctx.admin.token, json: { id: String(row._id), status: 'rejected', reason: 'Wrong UPI' } });
-    assert.equal(rej.status, 200, say(rej)); assert.equal((await dist(ctx.W.uid)).convertedIncentiveBalance, bal + 300);
+    assert.equal(rej.status, 200, say(rej)); assert.equal((await dist(ctx.W.uid)).convertedIncentiveBalance, 680);
+    const next = await runSlot();
+    const nl = lineOf(next.run, ctx.W.uid);
+    assert.equal(nl.carriedInr, 680); assert.equal(nl.sendInr, 680);
+    assert.equal((await dist(ctx.W.uid)).convertedIncentiveBalance, 0);
   });
-  it('F6-08 wallet endpoints reject anonymous callers', async () => {
-    denied(await api('GET', '/api/wallet')); denied(await api('POST', '/api/wallet/withdraw', { json: { amount: 500 } }));
+  it('F6-06 a payout needs the member to be activated and to have a payout UPI', async () => {
+    const { run } = await runSlot();
+    assert.equal(lineOf(run, ctx.B.uid), undefined, 'B has nothing waiting now');
   });
 });
+
 
 // ================================================================ F7
 describe('F7 Repurchase commission (10 levels up the sponsor line)', () => {
@@ -427,9 +430,9 @@ describe('F7 Repurchase commission (10 levels up the sponsor line)', () => {
     assert.deepEqual(rows.map((x) => [x.level, x.bv]), [[1, 200], [2, 100], [3, 70]].slice(0, rows.length));
     assert.ok(rows.length >= 2);
   });
-  it('F7-05 U cannot cash out the held repurchase commission before activating', async () => {
+  it('F7-05 U cannot cash out the held repurchase commission (manual conversion is off)', async () => {
     const c = await api('POST', '/api/wallet/convert', { token: ctx.U.token, json: { bvAmount: 50, requestId: rnd() } });
-    assert.equal(c.status, 400, say(c));
+    assert.equal(c.status, 403, say(c));
   });
   it('F7-06 verifying the same repurchase again pays nothing twice', async () => {
     const again = await api('PATCH', '/api/admin/payments', { token: ctx.admin.token, json: { orderId: ctx.rpOrder, status: 'verified' } });
@@ -564,5 +567,102 @@ describe('F11 Access control on the new endpoints', () => {
     const ok = await api('GET', '/api/payment-details', { token: ctx.m2.token });
     assert.ok(ok.status < 500, say(ok));
     assert.ok(!JSON.stringify(ok.body).includes('PAYMENT_QR_KEY'));
+  });
+});
+
+// ================================================================ F12
+describe('F12 Plan capping and automatic payouts at 12 noon / 12 midnight', () => {
+  const patchCap = (token, cappingInr) => api('PATCH', '/api/admin/packages', { token, json: { id: 'basic', cappingInr } });
+  it('F12-01 the Super Admin sets the capping per plan; invalid values and non-admins are refused', async () => {
+    const ok = await patchCap(ctx.admin.token, 1500);
+    assert.equal(ok.status, 200, say(ok)); assert.equal(ok.body.data.cappingInr, 1500);
+    const list = await api('GET', '/api/admin/packages', { token: ctx.admin.token });
+    assert.equal(list.body.data.find((p) => p.id === 'basic').cappingInr, 1500);
+    assert.equal((await patchCap(ctx.admin.token, -5)).status, 400);
+    assert.equal((await patchCap(ctx.admin.token, 'abc')).status, 400);
+    denied(await patchCap(ctx.m2.token, 99));
+  });
+  it('F12-02 sponsor 500 BV + matching 750 BV = 1,250 BV (Rs 2,500) earned; the payout is capped at Rs 1,500 and Rs 1,000 goes to the company', async () => {
+    ctx.S = await joinFree(ctx.admin.left, 'smem'); await activate(ctx.S);
+    ctx.S1 = await joinFree(ctx.S.left, 'sone'); ctx.S2 = await joinFree(ctx.S.right, 'stwo');
+    await activate(ctx.S1); await activate(ctx.S2);
+    assert.equal((await dist(ctx.S.uid)).commissionBvBalance, 1250);
+    const { run, slotId } = await runSlot();
+    const l = lineOf(run, ctx.S.uid);
+    assert.equal(l.capBv, 750); assert.equal(l.payBv, 750); assert.equal(l.forfeitBv, 500);
+    assert.equal(l.grossInr, 1500); assert.equal(l.feesInr, 225); assert.equal(l.sendInr, 1275);
+    const w = await db.collection('withdrawals').findOne({ userId: ctx.S.uid, runId: slotId });
+    assert.equal(w.amount, 1275); assert.equal(w.forfeitInr, 1000); assert.equal(w.accountDetails.upi, 'tester@upi');
+    assert.equal((await dist(ctx.S.uid)).commissionBvBalance, 0, 'the part above the cap is NOT carried forward');
+    const ledger = await db.collection('companyLedger').findOne({ entryType: 'capping_forfeit', userId: ctx.S.uid });
+    assert.equal(ledger.amount, 1000); assert.equal(ledger.direction, 'credit');
+  });
+  it('F12-03 earnings below the cap are paid in full (nothing forfeited)', async () => {
+    await db.collection('distributors').updateOne({ uid: ctx.S.uid }, { $set: { commissionBvBalance: 300 } });
+    const { run } = await runSlot(); const l = lineOf(run, ctx.S.uid);
+    assert.equal(l.payBv, 300); assert.equal(l.forfeitBv, 0); assert.equal(l.sendInr, 510);
+  });
+  it('F12-04 a member with no payout UPI is skipped and keeps the balance; an unactivated member stays held', async () => {
+    ctx.N = await joinFree(ctx.admin.left, 'nmem'); await activate(ctx.N);
+    await db.collection('distributors').updateOne({ uid: ctx.N.uid }, { $set: { commissionBvBalance: 100 }, $unset: { payoutUpi: '' } });
+    await db.collection('distributors').updateOne({ uid: ctx.U.uid }, { $set: { commissionBvBalance: 200 } });
+    const { run } = await runSlot();
+    assert.equal(lineOf(run, ctx.N.uid).skipped, 'no_upi'); assert.equal((await dist(ctx.N.uid)).commissionBvBalance, 100);
+    assert.equal(lineOf(run, ctx.U.uid).skipped, 'not_activated'); assert.equal((await dist(ctx.U.uid)).commissionBvBalance, 200);
+    assert.equal(await db.collection('withdrawals').countDocuments({ userId: ctx.N.uid }), 0);
+  });
+  it('F12-05 once the member adds a UPI ID in the profile, the next run pays the waiting balance', async () => {
+    const bad = await api('PATCH', '/api/profile', { token: ctx.N.token, json: { payoutUpi: 'nope' } });
+    assert.equal(bad.status, 400, say(bad));
+    const ok = await api('PATCH', '/api/profile', { token: ctx.N.token, json: { payoutUpi: 'New.UPI@okbank' } });
+    assert.equal(ok.status, 200, say(ok)); assert.equal((await dist(ctx.N.uid)).payoutUpi, 'new.upi@okbank');
+    const { run } = await runSlot(); const l = lineOf(run, ctx.N.uid);
+    assert.equal(l.upi, 'new.upi@okbank'); assert.equal(l.sendInr, 170);
+    assert.equal((await api('GET', '/api/auth', { token: ctx.N.token })).body.user.displayName, ctx.N.name, 'name untouched by a UPI-only update');
+  });
+  it('F12-06 a plan with no capping pays everything', async () => {
+    assert.equal((await patchCap(ctx.admin.token, '')).status, 200);
+    await db.collection('distributors').updateOne({ uid: ctx.S.uid }, { $set: { commissionBvBalance: 5000 } });
+    const { run } = await runSlot(); const l = lineOf(run, ctx.S.uid);
+    assert.equal(l.capBv, null); assert.equal(l.payBv, 5000); assert.equal(l.forfeitBv, 0); assert.equal(l.grossInr, 10000);
+    assert.equal((await patchCap(ctx.admin.token, 1500)).status, 200);
+  });
+  it('F12-07 the wallet page data shows the next payout time, the plan capping and the UPI', async () => {
+    const r = await api('GET', '/api/wallet', { token: ctx.S.token });
+    assert.equal(r.status, 200, say(r)); assert.equal(r.body.data.payout.capInr, 1500); assert.equal(r.body.data.payout.upi, 'tester@upi');
+    const next = new Date(r.body.data.payout.nextAt);
+    assert.ok(next > new Date()); assert.ok([6, 18].includes(next.getUTCHours()), `next payout at UTC ${next.toISOString()}`);
+    assert.equal(next.getUTCMinutes(), 30);
+  });
+  it('F12-08 Super Admin sees the run list, can search a member by username or referral code and check the full history', async () => {
+    const runs = await api('GET', '/api/admin/payout-runs', { token: ctx.admin.token });
+    assert.equal(runs.status, 200, say(runs)); assert.ok(runs.body.data.length > 0); assert.ok(runs.body.nextPayoutAt);
+    for (const term of [ctx.S.username, ctx.S.left]) {
+      const f = await api('GET', `/api/admin/payout-runs?q=${encodeURIComponent(term)}`, { token: ctx.admin.token });
+      assert.ok(f.body.data.some((m) => m.uid === ctx.S.uid), `search ${term}`);
+    }
+    const d = await api('GET', `/api/admin/payout-runs?member=${ctx.S.uid}`, { token: ctx.admin.token });
+    assert.equal(d.status, 200, say(d)); const x = d.body.data;
+    assert.equal(x.team.directs, 2); assert.equal(x.team.activeDirects, 2); assert.equal(x.earnedBv.direct_sponsor, 500); assert.equal(x.earnedBv.matching, 750);
+    assert.equal(x.totals.cappedBv, 500); assert.equal(x.totals.cappedInr, 1000); assert.ok(x.totals.sentInr >= 1275);
+    assert.equal(x.member.payoutUpi, 'tester@upi'); assert.equal(x.cappingInr, 1500);
+  });
+  it('F12-09 payout endpoints are Super Admin only; the scheduler endpoint needs the secret', async () => {
+    denied(await api('POST', '/api/admin/payout-runs', { token: ctx.m2.token, json: {} }));
+    denied(await api('GET', '/api/admin/payout-runs', { token: ctx.m2.token }));
+    denied(await api('POST', '/api/admin/payout-runs', { json: {} }));
+    assert.equal((await api('POST', '/api/admin/payout-runs', { token: ctx.admin.token, json: { slotId: 'tomorrow' } })).status, 400);
+    assert.equal((await api('GET', '/api/cron/payouts')).status, 401);
+    assert.equal((await api('GET', '/api/cron/payouts', { token: 'wrong-secret' })).status, 401);
+    const ok = await api('GET', '/api/cron/payouts', { token: 'it-cron-secret' });
+    assert.equal(ok.status, 200, say(ok)); assert.match(ok.body.slotId, /^\d{4}-\d{2}-\d{2}T(00|12)$/);
+    const again = await api('GET', '/api/cron/payouts', { token: 'it-cron-secret' });
+    assert.equal(again.body.alreadyRun, true);
+  });
+  it('F12-10 slot ids follow IST noon and midnight', () => {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/lib/payout-run.ts').then(x => { const m = x.default ?? x; console.log(JSON.stringify({ a: m.slotIdFor(new Date('2026-12-18T06:29:00Z')), b: m.slotIdFor(new Date('2026-12-18T06:31:00Z')), c: m.slotIdFor(new Date('2026-12-18T18:31:00Z')), n: m.nextPayoutAt(new Date('2026-12-18T07:00:00Z')).toISOString() })); })"], { cwd: process.cwd(), encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout.trim().split('\n').pop());
+    assert.deepEqual(out, { a: '2026-12-18T00', b: '2026-12-18T12', c: '2026-12-19T00', n: '2026-12-18T18:30:00.000Z' });
   });
 });

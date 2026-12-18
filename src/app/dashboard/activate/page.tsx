@@ -84,6 +84,7 @@ function ActivateContent() {
   const { url: qrUrl, failed: qrFailed } = useCompanyQr();
   const pay_to = useCompanyPayment();
   const [phone, setPhone] = useState('');
+  const [payoutUpi, setPayoutUpi] = useState('');
   const [packages, setPackages] = useState<any[]>([]);
   const [settings, setSettings] = useState<any>(null);
   const [selected, setSelected] = useState<any>(null);
@@ -104,6 +105,7 @@ function ActivateContent() {
   // Activation is automatic: once the payment is verified and the documents are in, the server activates the account. Keep checking while waiting.
   useActivationWatcher(Boolean(distributor && !isActivated(distributor)), () => setRefreshTick((t) => t + 1), forMember ? memberId : undefined);
   const phoneOk = isValidPhoneNumber(phone || '');
+  const upiOk = /^[\w.\-]{2,256}@[A-Za-z]{2,64}$/.test(payoutUpi.trim());
   const verified = pay?.status === 'paid';
   const ready = phoneOk && verified && docsDone;
   const planReady = selected && isPlanFilled(selected, totalBv);
@@ -112,7 +114,7 @@ function ActivateContent() {
     if (!planReady) return;
     setBusy(true);
     try {
-      const r = await apiRequest('/api/payments/qr', 'POST', { packageId: selected.id, items: items.map((i) => ({ id: i.id, qty: i.qty })), memberId: forMember ? memberId : undefined, phone, utr: form.utr, amountPaid: Number(form.amountPaid), paidAt: new Date(form.paidAt).toISOString(), payerName: form.payerName });
+      const r = await apiRequest('/api/payments/qr', 'POST', { packageId: selected.id, items: items.map((i) => ({ id: i.id, qty: i.qty })), memberId: forMember ? memberId : undefined, phone, payoutUpi: payoutUpi.trim(), utr: form.utr, amountPaid: Number(form.amountPaid), paidAt: new Date(form.paidAt).toISOString(), payerName: form.payerName });
       setPay(r.data); clearCart();
       toast({ title: 'Payment submitted', description: 'We will verify it within 12-24 hours. You can upload your documents meanwhile.' });
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not submit', description: e.message }); }
@@ -142,10 +144,13 @@ function ActivateContent() {
         <p className="mt-1 text-sm text-muted-foreground">Enter the phone number, pay for a plan by QR and upload the documents. Payments are verified by our team within 12-24 hours; you can upload documents while you wait.</p>
       </div>
 
-      <Step n={1} done={phoneOk} icon={Phone} title="Phone number">
+      <Step n={1} done={phoneOk && upiOk} icon={Phone} title="Phone number and payout UPI">
         <PhoneInput value={phone} onChange={setPhone} />
         <p className="text-xs text-muted-foreground">Up to 5 accounts can use the same number.</p>
         {phone && !phoneOk && <p className="text-xs text-destructive">Enter a valid phone number.</p>}
+        <div className="space-y-1.5"><Label htmlFor="payout-upi">UPI ID for your payouts</Label><Input id="payout-upi" autoCapitalize="none" value={payoutUpi} onChange={(e) => setPayoutUpi(e.target.value)} placeholder="yourname@bank" />
+        <p className="text-xs text-muted-foreground">Your earnings are sent to this UPI ID automatically at 12 noon and 12 midnight. You can change it later in your Profile.</p>
+        {payoutUpi && !upiOk && <p className="text-xs text-destructive">Enter a valid UPI ID, for example name@bank.</p>}</div>
       </Step>
 
       <Step n={2} done={verified} icon={CreditCard} title="Pay for your plan (QR)">
@@ -206,7 +211,7 @@ function ActivateContent() {
                     <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="payer">Paid from (name or UPI ID)</Label><Input id="payer" value={form.payerName} onChange={(e) => setForm({ ...form, payerName: e.target.value })} /></div>
                   </div>
                   {!phoneOk && <p className="text-xs font-medium text-destructive">Enter your phone number in step 1 first. It is used to activate your account automatically.</p>}
-                  <Button className="w-full" disabled={busy || !phoneOk || !form.utr.trim() || !Number(form.amountPaid) || !form.payerName.trim()} onClick={submitPayment}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit payment for verification'}</Button>
+                  <Button className="w-full" disabled={busy || !phoneOk || !upiOk || !form.utr.trim() || !Number(form.amountPaid) || !form.payerName.trim()} onClick={submitPayment}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit payment for verification'}</Button>
                 </div>
               )}
             </>

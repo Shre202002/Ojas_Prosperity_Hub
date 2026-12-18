@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
+import { PayoutRunsPanel } from '@/components/admin/PayoutRunsPanel';
 
 const inr = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const OPEN = ['pending', 'approved', 'processing'];
@@ -90,7 +91,8 @@ export default function AdminWithdrawalsPage() {
 
   return (
     <div className="space-y-8 py-4">
-      <div><h1 className="text-2xl font-headline font-bold sm:text-4xl">Transfer requests</h1><p className="text-sm text-muted-foreground">Members request money from their rupee wallet. Transfer it manually, then mark it paid with the Transaction ID (and a screenshot). The member is notified and locked for 12 hours.</p></div>
+      <div><h1 className="text-2xl font-headline font-bold sm:text-4xl">Payouts and transfers</h1><p className="text-sm text-muted-foreground">Payouts are created automatically at 12 noon and 12 midnight. Transfer each one manually, then mark it paid with the Transaction ID (and a screenshot). The member is notified and locked for 12 hours.</p></div>
+      <PayoutRunsPanel onChanged={() => { load().catch(() => undefined); }} />
       <section className="space-y-3"><h2 className="text-xl font-bold">Waiting ({open.length})</h2>{open.length === 0 ? <p className="text-sm text-muted-foreground">Nothing waiting.</p> : open.map(card)}</section>
       <section className="space-y-3"><h2 className="text-xl font-bold">History</h2>{done.map(card)}</section>
 

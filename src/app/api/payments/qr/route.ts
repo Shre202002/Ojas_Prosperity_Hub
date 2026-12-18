@@ -6,6 +6,7 @@ import { buildPlanQuote } from '@/lib/plan-quote';
 import { resolveTarget } from '@/lib/member-target';
 import { reserveStock } from '@/lib/stock';
 import { notifyAdmins } from '@/lib/notifications';
+import { UPI_PATTERN } from '@/lib/withdrawal-limits';
 
 export const runtime = 'nodejs';
 const fail = (error: any, fallback: string) => NextResponse.json({ error: error?.message || fallback }, { status: /Authentication/.test(error?.message || '') ? 401 : /only act/.test(error?.message || '') ? 403 : 400 });
@@ -42,6 +43,8 @@ export async function POST(request: NextRequest) {
     const activationPhone = String(body.phone || '').trim();
     if (!/^\+\d{8,15}$/.test(activationPhone)) throw new Error('Enter a valid phone number first; it is used to activate your account.');
     if (await (await collection<any>('distributors')).countDocuments({ phone: activationPhone, uid: { $ne: target } }) >= 5) throw new Error('This phone number already has 5 accounts. Please use a different number.');
+    const payoutUpi = String(body.payoutUpi || '').trim().toLowerCase();
+    if (!UPI_PATTERN.test(payoutUpi)) throw new Error('Enter the UPI ID your payouts should be sent to, for example name@bank.');
     const payerName = String(body.payerName || '').trim().slice(0, 80);
     if (payerName.length < 2) throw new Error('Enter the name or UPI ID you paid from.');
 
@@ -54,7 +57,7 @@ export async function POST(request: NextRequest) {
       _id: `QR-${target.slice(0, 8)}-${now.getTime()}`, method: 'manual_qr', status: 'submitted', distributorId: target, enrolledBy: token.uid,
       packageId: quote.pkg.id, items: quote.lines, itemsBv: quote.totalBv, bvAtQuote: quote.pkg.bv, rateAtQuote: quote.rateAtQuote, priceAtQuote: quote.priceAtQuote,
       amount: Math.round(quote.priceAtQuote * 100), currency: quote.pkg.currency || 'INR',
-      utr, amountPaid, paidAt, payerName, activationPhone, submittedAt: now, createdAt: now,
+      utr, amountPaid, paidAt, payerName, activationPhone, payoutUpi, submittedAt: now, createdAt: now,
     };
     // Stock is reserved now, together with both payment records, so units cannot be sold twice while the payment waits 12-24 h for
     // verification. A rejected payment puts them back (see /api/admin/payments). Everything commits or nothing does.

@@ -5,11 +5,11 @@ import { apiRequest } from '@/lib/app-auth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ArrowDownToLine, ArrowUpRight, Coins, Landmark, Loader2, RefreshCcw, WalletCards } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpRight, Loader2, RefreshCcw, WalletCards } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MatchingPanel } from './MatchingPanel';
-import { ConvertDialog } from './ConvertDialog';
-import { TransferDialog, type TransferLimits } from './TransferDialog';
+import type { TransferLimits } from './TransferDialog';
+import { PayoutUpiCard } from './PayoutUpiCard';
 import { TransferHistory } from './TransferHistory';
 
 type RecordItem = Record<string, any>;
@@ -45,17 +45,15 @@ export function MemberWalletPage() {
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">BV wallet</p>
           <p className="font-mono-data text-3xl font-bold text-accent">{bvBalance.toLocaleString('en-IN')} <span className="text-base font-semibold">BV</span></p>
           <p className="text-sm text-muted-foreground">Joining and matching bonuses arrive here. {bvBalance.toLocaleString('en-IN')} BV = {money(bvBalance * rate)} before the 15% deductions (1 BV = ₹{rate.toFixed(2)}).</p>
-          {activated ? <Button className="w-full gap-2 sm:w-auto" disabled={bvBalance <= 0} onClick={() => setConvertOpen(true)}><Coins className="h-4 w-4" />Get money to rupee wallet</Button> : <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p>These earnings are on hold. Activate your account by buying a plan to convert and withdraw them.</p><a href="/dashboard/activate" className="font-semibold underline underline-offset-4">Activate now</a></div>}
+          {activated ? <p className="rounded-lg border bg-muted/40 p-3 text-sm">Next automatic payout: <b>{new Date(result.data.payout?.nextAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST</b> (every 12 noon and 12 midnight). {Number(result.data.payout?.capInr) > 0 ? <>Your plan pays up to <b>{money(result.data.payout.capInr)}</b> per payout; anything earned above that goes to the company fund.</> : 'No capping is set on your plan.'}</p> : <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p>These earnings are on hold. Activate your account by buying a plan and they will be paid out automatically (up to your plan's capping).</p><a href="/dashboard/activate" className="font-semibold underline underline-offset-4">Activate now</a></div>}
         </CardContent></Card>
         <Card className="border-none shadow-md"><CardContent className="space-y-3 p-4 sm:p-6">
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Rupee (INR) wallet</p>
           <p className="font-mono-data text-3xl font-bold">{money(inrBalance)}</p>
-          <p className="text-sm text-muted-foreground">Real money you can transfer to your bank account or UPI. Up to {money(limits?.max ?? 2500)} per transfer; after a completed transfer the next one opens after 12 hours.</p>
-          <Button className="w-full gap-2 sm:w-auto" disabled={inrBalance <= 0} onClick={() => setTransferOpen(true)}><Landmark className="h-4 w-4" />Transfer to bank account</Button>
+          <p className="text-sm text-muted-foreground">Money returned to you (for example when a transfer could not be completed). It is added to your next automatic payout.</p>
         </CardContent></Card>
       </div>
 
-      {limits?.locked && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">{limits.hasOpenRequest ? 'Your transfer request is waiting to be processed. You can request again once it is completed.' : `Next transfer available after ${limits.lockedUntil ? new Date(limits.lockedUntil).toLocaleString('en-IN') : ''}.`}</div>}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
         <SummaryCard label="Purchased / Product BV, not withdrawable" value={Number(balances.purchasedBvBalance || 0).toLocaleString('en-IN')} />
@@ -63,14 +61,13 @@ export function MemberWalletPage() {
         <SummaryCard label="Personal commissions" value={money(totals.personalCommissions)} />
       </div>
 
+      <PayoutUpiCard />
       <TransferHistory transfers={transfers} />
       <LedgerSection title="Payment transactions" icon={<ArrowUpRight className="h-5 w-5 text-primary" />}><TransactionTable items={transactions} /></LedgerSection>
       <LedgerSection title="Commission income" icon={<ArrowDownToLine className="h-5 w-5 text-emerald-600" />}><CommissionTable items={commissions} /></LedgerSection>
       <Pager page={page} total={Math.max(result.pagination.transactionCount, result.pagination.commissionCount)} limit={result.pagination.limit} onChange={load} />
       <WalletTransactionsTable endpoint="/api/wallet/transactions" />
 
-      <ConvertDialog open={convertOpen} onOpenChange={setConvertOpen} bvBalance={bvBalance} rate={rate} onDone={refresh} />
-      <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} balance={inrBalance} limits={limits} onDone={refresh} />
     </WalletShell>
   );
 }

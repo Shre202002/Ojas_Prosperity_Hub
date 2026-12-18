@@ -36,7 +36,7 @@ export async function activateMember({ uid, phone, paymentOrderId, packageId }: 
       if (!kyc?.idProof || !kyc?.addressProof || !kyc?.selfie) throw new ActivationError(400, 'Please upload all 3 KYC documents first.');
 
       const now = new Date();
-      await distributors.updateOne({ uid }, { $set: { packageId, bvBalance: pkg.bv, phone, activatedAt: now, updatedAt: now } }, { session });
+      await distributors.updateOne({ uid }, { $set: { packageId, bvBalance: pkg.bv, phone, activatedAt: now, updatedAt: now, ...(payment.payoutUpi ? { payoutUpi: payment.payoutUpi } : {}) } }, { session });
       for (const entry of purchaseEntries({ userId: uid, orderId: paymentOrderId, paymentId: payment.razorpayPaymentId ?? payment.utr, packageId, priceInr: Number(payment.priceAtPurchase ?? payment.priceAtQuote ?? Number(payment.amount || 0) / 100), bv: pkg.bv, rate: payment.rateAtPurchase ?? payment.rateAtQuote, at: payment.capturedAt || now })) await recordWalletTransaction(entry, session);
       // Signup already counted this member in the upline's team size; activation adds their BV and starts the income flows.
       await rollUpBv(db, session, me, pkg.bv);

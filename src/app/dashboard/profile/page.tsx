@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { PayoutUpiCard } from '@/components/wallet/PayoutUpiCard';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc, updateDoc, serverTimestamp, updateProfile, sendPasswordResetEmail } from '@/lib/app-auth';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -174,7 +175,9 @@ export default function ProfilePage() {
 
       <Card className="border-none shadow-lg bg-primary/5">
         <CardHeader>
-          <CardTitle className="text-lg text-primary flex items-center gap-2">
+          <PayoutUpiCard />
+
+      <CardTitle className="text-lg text-primary flex items-center gap-2">
             <Key className="w-5 h-5" /> Account Security
           </CardTitle>
           <CardDescription>Update your password or request account recovery.</CardDescription>

@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
       (await collection<any>('withdrawals')).find({ userId: session.uid }).sort({ createdAt: -1 }).limit(50).toArray(),
       getTransferLock(session.uid),
     ]);
-    const data = rows.map((w: any) => ({ id: String(w._id), amount: w.amount, method: w.method || 'upi', accountDetails: w.accountDetails, status: w.status, createdAt: w.createdAt, paidAt: w.paidAt || null, transactionId: w.transactionId || null, hasProof: Boolean(w.proof?.url), rejectionReason: w.status === 'rejected' || w.status === 'failed' ? (w.payoutError || null) : null }));
+    const data = rows.map((w: any) => ({ id: String(w._id), amount: w.amount, method: w.method || 'upi', accountDetails: w.accountDetails, status: w.status, createdAt: w.createdAt, paidAt: w.paidAt || null, transactionId: w.transactionId || null, hasProof: Boolean(w.proof?.url), auto: Boolean(w.auto), runId: w.runId || null, earnedBv: w.earnedBv ?? null, forfeitBv: w.forfeitBv ?? null, forfeitInr: w.forfeitInr ?? null, grossInr: w.grossInr ?? null, feesInr: w.feesInr ?? null, rejectionReason: w.status === 'rejected' || w.status === 'failed' ? (w.payoutError || null) : null }));
     return NextResponse.json({ data, limits: { max: cap, min, ...lock } });
   } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 401 }); }
 }
@@ -30,6 +30,7 @@ export async function GET(request: NextRequest) {
 /** Creates a manual transfer request. The INR wallet is debited now (so it cannot be spent twice) and refunded if the request is rejected. */
 export async function POST(request: NextRequest) {
   try {
+    if (process.env.ALLOW_MANUAL_PAYOUTS !== '1') return NextResponse.json({ error: 'Payouts are automatic at 12 noon and 12 midnight. Nothing to do here.' }, { status: 403 });
     const session = await requireUser(request);
     const body = await request.json();
     const raw = Number(body.amount);

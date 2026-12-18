@@ -12,6 +12,7 @@ export const runtime = 'nodejs';
 /** Converts earned commission BV to INR. The 15% deductions (admin 10%, TDS 2%, EBS 3%) are taken here; the member receives the net amount. */
 export async function POST(request: NextRequest) {
   try {
+    if (process.env.ALLOW_MANUAL_PAYOUTS !== '1') return NextResponse.json({ error: 'Payouts are automatic at 12 noon and 12 midnight. Nothing to do here.' }, { status: 403 });
     const user = await requireUser(request);
     const body = await request.json();
     const amount = Number(body.bvAmount);
