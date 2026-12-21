@@ -30,12 +30,26 @@ export type PayoutLine = { uid: string; name: string; upi: string | null; planId
 export async function runPayouts(slotId: string) {
   const db = await getMongoDb();
   const runs = db.collection<any>('payoutRuns');
-  const existing = await runs.findOne({ _id: slotId as any });
-  if (existing?.status === 'done') return { slotId, alreadyRun: true, run: existing };
-  if (existing?.status === 'running' && Date.now() - new Date(existing.startedAt).getTime() < 10 * 60_000) return { slotId, busy: true, run: existing };
   const startedAt = new Date();
-  await runs.updateOne({ _id: slotId as any }, { $set: { status: 'running', startedAt }, $setOnInsert: { createdAt: startedAt } }, { upsert: true });
+  // One atomic claim: only a brand-new slot, a failed one or a run stuck for 10+ minutes can be claimed. For a slot that is
+  // done or being run right now the upsert hits a duplicate _id, so overlapping callers (hourly check, page visit, admin) never pay twice.
+  try {
+    await runs.findOneAndUpdate(
+      { _id: slotId as any, $or: [{ status: 'failed' }, { status: 'running', startedAt: { $lt: new Date(startedAt.getTime() - 10 * 60_000) } }] },
+      { $set: { status: 'running', startedAt } }, { upsert: true });
+  } catch (error: any) {
+    if (error?.code !== 11000) throw error;
+    const existing = await runs.findOne({ _id: slotId as any });
+    return existing?.status === 'done' ? { slotId, alreadyRun: true, run: existing } : { slotId, busy: true, run: existing };
+  }
+  try { return await runClaimedSlot(db, runs, slotId, startedAt); }
+  catch (error: any) {
+    await runs.updateOne({ _id: slotId as any }, { $set: { status: 'failed', error: String(error?.message || error).slice(0, 300) } }).catch(() => undefined); // the next hourly check retries it
+    throw error;
+  }
+}
 
+async function runClaimedSlot(db: Awaited<ReturnType<typeof getMongoDb>>, runs: any, slotId: string, startedAt: Date) {
   const rate = Number((await getActiveBvRate()).rate);
   const packages = new Map((await db.collection<any>('packages').find({}).toArray()).map((p: any) => [p.id, p]));
   const candidates = await db.collection<any>('distributors').find({ $or: [{ commissionBvBalance: { $gt: 0 } }, { convertedIncentiveBalance: { $gt: 0 } }] }).toArray();
@@ -95,4 +109,15 @@ export async function runPayouts(slotId: string) {
   await runs.updateOne({ _id: slotId as any }, { $set: { status: 'done', finishedAt: run.finishedAt, rate, totals, lines } });
   if (paid.length) await notifyAdmins({ type: 'payouts_ready', title: 'Payouts to transfer', body: `${paid.length} member payout${paid.length > 1 ? 's' : ''} (₹${totals.sendInr.toLocaleString('en-IN')}) are waiting on the Withdrawals tab.`, link: '/dashboard/admin/withdrawals' });
   return { slotId, alreadyRun: false, run };
+}
+
+export const istLabel = (at = new Date()) => `${new Date(at.getTime() + IST_OFFSET).toISOString().slice(0, 16).replace('T', ' ')} IST`;
+
+let lastCheckAt = 0;
+/** In-app backup for the hourly scheduler: run the current noon / midnight slot if it is not done. Throttled per server instance; never throws. */
+export async function maybeRunDuePayouts() {
+  const every = Number(process.env.PAYOUT_CHECK_MS ?? 10 * 60_000);
+  if (Date.now() - lastCheckAt < every) return;
+  lastCheckAt = Date.now();
+  try { await runPayouts(slotIdFor()); } catch (error: any) { console.error('[payout-check]', error?.message); }
 }

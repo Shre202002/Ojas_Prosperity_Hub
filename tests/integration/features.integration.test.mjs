@@ -97,7 +97,7 @@ before(async () => {
     ...process.env,
     MONGODB_DB: TEST_DB, SUPER_ADMIN_EMAIL: ADMIN_EMAIL, SUPERADMIN_EMAIL: ADMIN_EMAIL,
     Imagekit_PRIVATE_KEY: '', SMTP_USER: '', SMTP_PASS: '', RAZORPAYX_ACCOUNT_NUMBER: '', RAZORPAYX_KEY_ID: '', RAZORPAYX_KEY_SECRET: '',
-    APP_URL: BASE, CRON_SECRET: 'it-cron-secret',
+    APP_URL: BASE, CRON_SECRET: 'it-cron-secret', PAYOUT_CHECK_MS: '0',
   };
   server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--turbopack', '-p', String(PORT)], { env, cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', (d) => (serverLog += d)); server.stderr.on('data', (d) => (serverLog += d));
@@ -655,9 +655,30 @@ describe('F12 Plan capping and automatic payouts at 12 noon / 12 midnight', () =
     assert.equal((await api('GET', '/api/cron/payouts')).status, 401);
     assert.equal((await api('GET', '/api/cron/payouts', { token: 'wrong-secret' })).status, 401);
     const ok = await api('GET', '/api/cron/payouts', { token: 'it-cron-secret' });
-    assert.equal(ok.status, 200, say(ok)); assert.match(ok.body.slotId, /^\d{4}-\d{2}-\d{2}T(00|12)$/);
+    assert.equal(ok.status, 200, say(ok)); assert.match(ok.body.slotId, /^\d{4}-\d{2}-\d{2}T(00|12)$/); assert.match(ok.body.istNow, /IST$/);
+    assert.ok(['ran', 'already_done'].includes(ok.body.status), say(ok));
     const again = await api('GET', '/api/cron/payouts', { token: 'it-cron-secret' });
-    assert.equal(again.body.alreadyRun, true);
+    assert.equal(again.body.status, 'already_done');
+  });
+  it('F12-11 two overlapping runs of the same slot pay each member once', async () => {
+    await db.collection('distributors').updateOne({ uid: ctx.S.uid }, { $set: { commissionBvBalance: 400 } });
+    const slotId = `2032-01-${String(++slotSeq).padStart(2, '0')}T12`;
+    const [a, b] = await Promise.all([1, 2].map(() => api('POST', '/api/admin/payout-runs', { token: ctx.admin.token, json: { slotId } })));
+    assert.equal(a.status, 200, say(a)); assert.equal(b.status, 200, say(b));
+    assert.equal(await db.collection('withdrawals').countDocuments({ userId: ctx.S.uid, runId: slotId }), 1);
+    for (let i = 0; i < 40 && (await db.collection('payoutRuns').findOne({ _id: slotId }))?.status !== 'done'; i++) await sleep(250);
+    const run = await db.collection('payoutRuns').findOne({ _id: slotId });
+    assert.equal(run.status, 'done'); assert.ok(!run.lines.some((l) => l.skipped && l.skipped.startsWith('failed')), JSON.stringify(run.lines));
+    assert.equal((await dist(ctx.S.uid)).commissionBvBalance, 0);
+  });
+  it('F12-12 the in-app check creates the due slot when a signed-in member loads the site', async () => {
+    const ist = new Date(Date.now() + 19_800_000);
+    const slot = `${ist.toISOString().slice(0, 10)}T${ist.getUTCHours() >= 12 ? '12' : '00'}`;
+    await db.collection('payoutRuns').deleteOne({ _id: slot });
+    assert.equal((await api('GET', '/api/auth', { token: ctx.S.token })).status, 200);
+    let run = null;
+    for (let i = 0; i < 40 && !run; i++) { await sleep(250); run = await db.collection('payoutRuns').findOne({ _id: slot, status: 'done' }); }
+    assert.ok(run, `slot ${slot} was not run by the in-app check`);
   });
   it('F12-10 slot ids follow IST noon and midnight', () => {
     const r = spawnSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/lib/payout-run.ts').then(x => { const m = x.default ?? x; console.log(JSON.stringify({ a: m.slotIdFor(new Date('2026-12-18T06:29:00Z')), b: m.slotIdFor(new Date('2026-12-18T06:31:00Z')), c: m.slotIdFor(new Date('2026-12-18T18:31:00Z')), n: m.nextPayoutAt(new Date('2026-12-18T07:00:00Z')).toISOString() })); })"], { cwd: process.cwd(), encoding: 'utf8' });

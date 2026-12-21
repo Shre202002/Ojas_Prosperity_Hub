@@ -42,7 +42,7 @@ export function PayoutRunsPanel({ onChanged }: { onChanged?: () => void }) {
     <div className="space-y-4">
       <Card>
         <CardHeader className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div><CardTitle>Automatic payouts</CardTitle><p className="mt-1 text-sm text-muted-foreground">Created at 12 noon and 12 midnight (IST). Next: <b>{data?.nextPayoutAt ? new Date(data.nextPayoutAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '-'} IST</b></p></div>
+          <div><CardTitle>Automatic payouts</CardTitle><p className="mt-1 text-sm text-muted-foreground">Checked every hour and created at 12 noon and 12 midnight (IST). Next: <b>{data?.nextPayoutAt ? new Date(data.nextPayoutAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '-'} IST</b></p></div>
           <Button variant="outline" onClick={runNow} disabled={running}>{running ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}Run current slot now</Button>
         </CardHeader>
         <CardContent className="space-y-4">

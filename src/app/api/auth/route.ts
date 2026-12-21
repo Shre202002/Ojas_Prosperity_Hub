@@ -1,14 +1,15 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { randomBytes } from 'crypto';
 import { collection } from '@/lib/mongodb';
 import { hashPassword as hash, verifyPassword as valid } from '@/lib/password-hash';
 import { isValidUsername, normalizeUsername } from '@/lib/username';
+import { maybeRunDuePayouts } from '@/lib/payout-run';
 
 export const runtime = 'nodejs';
 const superAdminEmail = () => String(process.env.SUPER_ADMIN_EMAIL || process.env.SUPERADMIN_EMAIL || '').trim().toLowerCase();
 async function sessionUser(request: NextRequest) { const token = request.headers.get('authorization')?.replace(/^Bearer /, ''); return token ? (await collection<any>('sessions')).findOne({ token, expiresAt: { $gt: new Date() } }) : null; }
 const publicUser = (u: any) => ({ uid: u.uid, email: u.email || null, username: u.username || null, displayName: u.displayName ?? u.name, role: u.role });
-export async function GET(request: NextRequest) { const session = await sessionUser(request); return session ? NextResponse.json({ user: publicUser(session) }) : NextResponse.json({ error: 'Authentication required.' }, { status: 401 }); }
+export async function GET(request: NextRequest) { const session = await sessionUser(request); if (session) after(() => maybeRunDuePayouts()); return session ? NextResponse.json({ user: publicUser(session) }) : NextResponse.json({ error: 'Authentication required.' }, { status: 401 }); }
 export async function POST(request: NextRequest) {
   try {
     const { mode, email: rawEmail, username: rawUsername, identifier: rawIdentifier, password, name } = await request.json();
