@@ -687,3 +687,12 @@ describe('F12 Plan capping and automatic payouts at 12 noon / 12 midnight', () =
     assert.deepEqual(out, { a: '2026-12-18T00', b: '2026-12-18T12', c: '2026-12-19T00', n: '2026-12-18T18:30:00.000Z' });
   });
 });
+
+// ================================================================ F13
+describe('F13 Network tree colours by plan (pure logic)', () => {
+  it('F13-01 plan price maps to pink / green / golden / royal blue', () => {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/lib/plan-colors.ts').then(x => { const m = x.default ?? x; console.log(JSON.stringify([1250, 2500, 4999, 5000, 9999, 10000, 14000, 19999, 20000, 200000].map(p => m.planTier(p).key))); })"], { cwd: process.cwd(), encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout.trim().split('\n').pop()), ['pink', 'pink', 'pink', 'green', 'green', 'golden', 'golden', 'golden', 'royal', 'royal']);
+  });
+});

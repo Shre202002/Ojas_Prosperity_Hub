@@ -7,6 +7,7 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { UserPlus, ChevronDown, ChevronUp, PlusCircle, Crown, Link2, ShieldCheck, Shuffle, Minus, Plus, Maximize2, ChevronsDownUp, ChevronsUpDown, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isActivated } from '@/lib/activation';
+import { PLAN_TIERS, NO_PLAN_COLOR, planTier } from '@/lib/plan-colors';
 import { pairsOf, rankOf } from '@/lib/ranks';
 import { AddMemberDialog, type OpenSlot } from './AddMemberDialog';
 
@@ -48,15 +49,24 @@ function useSponsor(sponsorId?: string | null) {
   return sponsor;
 }
 
+// Active plans (id -> rupee price), fetched once per page; used to colour each card by the plan the member bought.
+let planPrices: Promise<Map<string, number>> | null = null;
+function loadPlanPrices() {
+  planPrices ??= fetch('/api/packages').then((r) => r.json()).then((r) => new Map<string, number>((r.data || []).map((p: any) => [p.id, Number(p.price)]))).catch(() => { planPrices = null; return new Map<string, number>(); });
+  return planPrices;
+}
+function usePlanPrices() {
+  const [prices, setPrices] = useState<Map<string, number>>(new Map());
+  useEffect(() => { let live = true; loadPlanPrices().then((m) => { if (live) setPrices(m); }); return () => { live = false; }; }, []);
+  return prices;
+}
+
 export function TreeLegend({ className }: { className?: string }) {
   return (
     <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-2 text-xs', className)} aria-label="Tree colour legend">
-      {(Object.keys(SOURCE) as Source[]).map((key) => (
-        <span key={key} className="flex items-center gap-2 font-medium">
-          <i className="h-3 w-3 rounded-full" style={{ background: SOURCE[key].color }} />
-          {SOURCE[key].legend}
-        </span>
-      ))}
+      <span className="flex items-center gap-2 font-medium"><i className="h-3 w-3 rounded-full" style={{ background: SOURCE.root.color }} />{SOURCE.root.legend}</span>
+      {PLAN_TIERS.map((t) => <span key={t.key} className="flex items-center gap-2 font-medium"><i className="h-3 w-3 rounded-full" style={{ background: t.color }} />{t.label}</span>)}
+      <span className="flex items-center gap-2 font-medium"><i className="h-3 w-3 rounded-full" style={{ background: NO_PLAN_COLOR }} />Active, no plan</span>
       <span className="flex items-center gap-2 font-medium text-red-600"><i className="h-3 w-3 rounded-full bg-red-500" />Registered, not activated yet</span>
       <span className="flex items-center gap-2 font-medium text-muted-foreground"><Shuffle className="h-3.5 w-3.5" />Placed under a different member than the sponsor</span>
     </div>
@@ -79,7 +89,10 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
   const distributorRef = useMemoFirebase(() => (db ? doc(db, 'distributors', id) : null), [db, id]);
   const { data: node, loading } = useDoc(distributorRef);
   const sponsor = useSponsor(node?.sponsorId);
+  const prices = usePlanPrices();
   const addSlot = useContext(AddSlotContext);
+  // Someone who has not activated still shows their downline: open it as soon as the member loads.
+  useEffect(() => { if (node && !isActivated(node) && (node.leftChildId || node.rightChildId)) setIsExpanded(true); }, [node?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <li><div className="h-28 w-48 animate-pulse rounded-2xl bg-muted sm:w-56" /></li>;
   if (!node) return null;
@@ -87,7 +100,10 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
   const source: Source = !node.sponsorId || node.rank === 'Admin' ? 'root' : sponsor?.rank === 'Admin' ? 'admin' : 'member';
   const activated = isActivated(node);
   const nodeRank = node.rank === 'Admin' ? null : rankOf(pairsOf(node.leftBV, node.rightBV));
-  const meta = activated ? SOURCE[source] : { ...SOURCE[source], color: '#dc2626' };
+  const planPrice = node.packageId ? prices.get(node.packageId) : undefined;
+  const tier = activated && node.rank !== 'Admin' && planPrice !== undefined ? planTier(planPrice) : null;
+  const color = !activated ? '#dc2626' : node.rank === 'Admin' ? SOURCE.root.color : tier ? tier.color : NO_PLAN_COLOR;
+  const meta = { ...SOURCE[source], color };
   const spillover = Boolean(node.sponsorId && node.parentId && node.sponsorId !== node.parentId);
   const downline = Number(node.leftCount || 0) + Number(node.rightCount || 0);
   const hasChildren = Boolean(node.leftChildId || node.rightChildId);
@@ -126,6 +142,7 @@ function TreeNode({ id, level, unrestricted, joinCodes }: TreeNodeProps) {
             <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: `color-mix(in srgb, ${meta.color} 16%, transparent)`, color: meta.color }}>
               <meta.icon className="h-3 w-3" />{meta.label}
             </span>
+            {tier && <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{ background: tier.color }}>₹{Number(planPrice).toLocaleString('en-IN')} plan</span>}
             {!activated && <span className="inline-flex items-center rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold text-white" title="Registered but has not bought a plan or uploaded documents">Not activated</span>}
             {spillover && <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground" title="Placed below a different member than the sponsor"><Shuffle className="h-3 w-3" />Spillover</span>}
           </div>
