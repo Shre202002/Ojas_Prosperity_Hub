@@ -1,20 +1,27 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiRequest } from '@/lib/app-auth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 
-type Lot = { _id: string; packageId?: string; bvAmount: number; sourceUserId?: string };
-const money = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+type Summary = { leftBv: number; rightBv: number; matchedBv: number; carrySide: 'left' | 'right' | null; carryBv: number; levels: number };
+const n = (value: number) => Number(value || 0).toLocaleString('en-IN');
 
 export function MatchingPanel() {
-  const [left, setLeft] = useState<Lot[]>([]), [right, setRight] = useState<Lot[]>([]), [selectedLeft, setSelectedLeft] = useState<string[]>([]), [selectedRight, setSelectedRight] = useState<string[]>([]), [rate, setRate] = useState(1), [mRate, setMRate] = useState(0.15), [loading, setLoading] = useState(true), [working, setWorking] = useState(false), [message, setMessage] = useState('');
-  const load = async () => { setLoading(true); try { const [matching, settings] = await Promise.all([apiRequest('/api/matching'), apiRequest('/api/settings')]); setLeft(matching.data.leftLots); setRight(matching.data.rightLots); setRate(Number(settings.data.bvRate || 1)); setMRate(Number(settings.data.matchingRate || 0.15)); } catch (error: any) { setMessage(error.message || 'Could not load matching lots.'); } finally { setLoading(false); } };
-  useEffect(() => { load(); }, []);
-  const leftBv = useMemo(() => selectedLeft.reduce((sum, id) => sum + Number(left.find(lot => lot._id === id)?.bvAmount || 0), 0), [left, selectedLeft]);
-  const rightBv = useMemo(() => selectedRight.reduce((sum, id) => sum + Number(right.find(lot => lot._id === id)?.bvAmount || 0), 0), [right, selectedRight]);
-  const toggle = (side: 'left' | 'right', id: string) => { const setter = side === 'left' ? setSelectedLeft : setSelectedRight; setter(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]); setMessage(''); };
-  const submit = async () => { if (!leftBv || leftBv !== rightBv) { setMessage('Select whole lots with exactly equal left and right BV. Packages cannot be split.'); return; } setWorking(true); setMessage(''); try { await apiRequest('/api/matching', 'POST', { leftLotIds: selectedLeft, rightLotIds: selectedRight }); setSelectedLeft([]); setSelectedRight([]); await load(); setMessage(`Matching bonus credited: ${(leftBv + rightBv) * mRate} commission BV.`); } catch (error: any) { setMessage(error.message || 'Matching failed.'); } finally { setWorking(false); } };
-  const list = (side: 'left' | 'right', lots: Lot[], selected: string[]) => <div className="space-y-2">{lots.length ? lots.map(lot => <label key={lot._id} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 hover:bg-muted"><input type="checkbox" checked={selected.includes(lot._id)} onChange={() => toggle(side, lot._id)} /><span className="flex-1"><b>{Number(lot.bvAmount).toLocaleString('en-IN')} BV</b><span className="ml-2 text-xs text-muted-foreground">{lot.packageId || 'Package'} · {lot.sourceUserId || 'member'}</span></span></label>) : <p className="text-sm text-muted-foreground">No available lots.</p>}</div>;
-  return <Card><CardHeader><CardTitle>BV Matching</CardTitle></CardHeader><CardContent className="space-y-5">{loading ? <p className="text-sm text-muted-foreground">Loading available whole-package lots…</p> : <><p className="text-sm text-muted-foreground">Your matching bonus is credited automatically when a left lot and a right lot have the same BV (for example 2500 + 2500 pays {+(mRate * 100).toFixed(2)}% of the combined 5000 BV). Lots waiting for an equal partner are listed below. You can also match whole lots by hand when the left and right totals are equal; a package cannot be split or reused.</p><div className="grid gap-5 md:grid-cols-2"><div><h3 className="mb-2 font-bold text-primary">Left side</h3>{list('left', left, selectedLeft)}</div><div><h3 className="mb-2 font-bold text-primary">Right side</h3>{list('right', right, selectedRight)}</div></div><div className="rounded-xl bg-muted p-4 text-sm"><div className="flex flex-wrap gap-5"><span>Selected left: <b>{leftBv.toLocaleString('en-IN')} BV</b></span><span>Selected right: <b>{rightBv.toLocaleString('en-IN')} BV</b></span><span>Estimated bonus: <b>{leftBv && leftBv === rightBv ? `${((leftBv + rightBv) * mRate).toLocaleString('en-IN')} BV (${money((leftBv + rightBv) * mRate * rate)})` : '—'}</b></span></div></div><Button disabled={working || !leftBv || leftBv !== rightBv} onClick={submit}>{working ? 'Matching…' : 'Submit matching bonus'}</Button>{message && <p className="text-sm font-medium text-muted-foreground">{message}</p>}</>}</CardContent></Card>;
+  const [data, setData] = useState<Summary | null>(null), [rate, setRate] = useState(0.15), [error, setError] = useState('');
+  useEffect(() => {
+    Promise.all([apiRequest('/api/matching'), apiRequest('/api/settings')])
+      .then(([matching, settings]) => { setData(matching.data); setRate(Number(settings.data.matchingRate || 0.15)); })
+      .catch((e: any) => setError(e.message || 'Could not load matching.'));
+  }, []);
+  const stat = (label: string, value: string) => <div className="rounded-xl bg-muted p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-bold">{value}</p></div>;
+  return <Card><CardHeader><CardTitle>BV Matching</CardTitle></CardHeader><CardContent className="space-y-4">
+    {error ? <p className="text-sm text-destructive">{error}</p> : !data ? <p className="text-sm text-muted-foreground">Loading…</p> : <>
+      <p className="text-sm text-muted-foreground">Your matching bonus is credited automatically. Every purchase in your left and right team, up to {data.levels} levels below you, adds to that side. The volume matched on both sides earns {+(rate * 100).toFixed(2)}% on each side (for example 2,500 left + 2,500 right pays {n(2500 * 2 * rate)} BV). The extra on the bigger side is carried forward until the other side catches up.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {stat('Left team volume', `${n(data.leftBv)} BV`)}
+        {stat('Right team volume', `${n(data.rightBv)} BV`)}
+        {stat('Matched so far (each side)', `${n(data.matchedBv)} BV`)}
+        {stat('Carried forward', data.carrySide ? `${n(data.carryBv)} BV on ${data.carrySide}` : '—')}
+      </div></>}
+  </CardContent></Card>;
 }

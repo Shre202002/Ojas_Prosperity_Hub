@@ -4,7 +4,7 @@ import { getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { requireUser } from '@/lib/server-auth';
 import { getPackageConfig } from '@/lib/package-config';
 import { appendCompanyLedger } from '@/lib/company-ledger';
-import { autoMatchForOwner, createMatchingLots } from '@/lib/matching';
+import { addMatchingVolume } from '@/lib/matching';
 import { creditDirectSponsor } from '@/lib/network-activation';
 import { hashPassword } from '@/lib/password-hash';
 import { isValidUsername, normalizeUsername } from '@/lib/username';
@@ -153,9 +153,8 @@ export async function POST(request: NextRequest) {
             await distributors.updateOne({ uid: node.parentId }, { $inc: { [`${node.position}Count`]: 1, [`${node.position}BV`]: packageInfo?.bv ?? 0 } }, { session });
             node = await distributors.findOne({ uid: node.parentId }, { session });
           }
-          // Matching income belongs to the immediate placement parent only.
-          if (!isFree) await createMatchingLots({ db, session, ownerIds: [parentId], side: position, sourceUserId: uid, sourceTransactionId: paymentOrderId, packageId, bvAmount: packageInfo!.bv, createdAt: now });
-          if (!isFree) await autoMatchForOwner({ db, session, ownerId: parentId });
+          // Matching income goes to every ancestor within the matching depth.
+          if (!isFree && !isAdminRegistration) await addMatchingVolume({ db, session, buyer: distributor, bv: packageInfo!.bv, now });
         }
         if (!isAdminRegistration && !isFree && sponsorId) await creditDirectSponsor({ db, session, sponsorId, buyerId: uid, paymentOrderId, packageId, bv: packageInfo!.bv, bvRate: Number(packageInfo!.bvRate || 1), now });
         result = { uid, leftReferralCode, rightReferralCode, alreadyProvisioned: false };

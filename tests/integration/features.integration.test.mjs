@@ -320,11 +320,11 @@ describe('F4 Unactivated member builds a team; earnings are held until activatio
 
 // ================================================================ F5
 describe('F5 Automatic matching bonus', () => {
-  it('F5-01 one side only creates a waiting lot, no matching bonus yet', async () => {
+  it('F5-01 one side only adds volume to that side, no matching bonus yet', async () => {
     ctx.X = await joinFree(ctx.admin.left, 'xmem'); await activate(ctx.X);
     ctx.Y = await joinFree(ctx.X.left, 'ymem'); await activate(ctx.Y);
     assert.equal(await db.collection('commissions').countDocuments({ beneficiaryId: ctx.X.uid, commissionType: 'matching' }), 0);
-    assert.equal(await db.collection('matchingLots').countDocuments({ ownerId: ctx.X.uid, status: 'available' }), 1);
+    const x = await dist(ctx.X.uid); assert.equal(x.matchLeftBv, 2500); assert.equal(x.matchRightBv ?? 0, 0);
   });
   it('F5-02 the equal right-side purchase auto-credits 15% of the 5,000 BV pair = 750 BV to the parent', async () => {
     const before = (await dist(ctx.X.uid)).commissionBvBalance;
@@ -333,14 +333,61 @@ describe('F5 Automatic matching bonus', () => {
     assert.equal(m.length, 1); assert.equal(m[0].bvAmount, 750);
     // X also earned 10% direct on Z (250 BV) in the same step.
     assert.equal((await dist(ctx.X.uid)).commissionBvBalance, before + 750 + 250);
-    assert.equal(await db.collection('matchingLots').countDocuments({ ownerId: ctx.X.uid, status: 'available' }), 0, 'both lots consumed');
+    const x = await dist(ctx.X.uid); assert.equal(x.matchedBv, 2500, 'both sides matched');
   });
-  it('F5-03 the matching endpoint does not pay the same pair twice', async () => {
-    await api('POST', '/api/matching', { token: ctx.X.token, json: {} });
+  it('F5-03 the matching endpoint only reports; it cannot pay a pair twice', async () => {
+    const r = await api('GET', '/api/matching', { token: ctx.X.token });
+    assert.equal(r.status, 200, say(r)); assert.equal(r.body.data.matchedBv, 2500); assert.equal(r.body.data.carryBv, 0);
+    denied(await api('POST', '/api/matching', { token: ctx.X.token, json: {} }));
     assert.equal(await db.collection('commissions').countDocuments({ beneficiaryId: ctx.X.uid, commissionType: 'matching' }), 1);
   });
   it('F5-04 team BV rolls up the whole upline on the right side', async () => {
     const a = await dist(ctx.admin.uid); assert.ok(a.leftBV >= 2500 * 3, `admin leftBV ${a.leftBV}`);
+  });
+});
+
+// ================================================================ F14
+describe('F14 Matching bonus for the whole upline (volume matching, N levels)', () => {
+  const matchingOf = async (uid) => db.collection('commissions').find({ beneficiaryId: uid, commissionType: 'matching' }).toArray();
+  const setLevels = (n) => api('PATCH', '/api/admin/settings', { token: ctx.admin.token, json: { matchingLevels: n } });
+  it('F14-01 settings: matching levels must be a whole number from 1 to 50', async () => {
+    for (const bad of [0, 51, 2.5]) assert.equal((await setLevels(bad)).status, 400, String(bad));
+    const ok = await setLevels(10); assert.equal(ok.status, 200, say(ok)); assert.equal(ok.body.data.matchingLevels, 10);
+  });
+  it('F14-02 M gets 750 BV when his two direct members buy 2,500 each', async () => {
+    ctx.M = await joinFree(ctx.Y.left, 'mm'); await activate(ctx.M);
+    ctx.P = await joinFree(ctx.M.left, 'pp'); await activate(ctx.P);
+    ctx.Q = await joinFree(ctx.M.right, 'qq'); await activate(ctx.Q);
+    const m = await matchingOf(ctx.M.uid); assert.equal(m.length, 1); assert.equal(m[0].bvAmount, 750);
+  });
+  it('F14-03 volume bought two levels down also counts: M earns again when each side has another 2,500 below', async () => {
+    ctx.P1 = await joinFree(ctx.P.left, 'p1'); await activate(ctx.P1);
+    assert.equal((await matchingOf(ctx.M.uid)).length, 1, 'left 5,000 vs right 2,500: only 2,500 matched so far');
+    ctx.Q1 = await joinFree(ctx.Q.left, 'q1'); await activate(ctx.Q1);
+    const m = await matchingOf(ctx.M.uid); assert.equal(m.length, 2); assert.equal(m.reduce((t, c) => t + c.bvAmount, 0), 1500);
+    assert.ok(m.some((c) => c.level === 2), 'paid for a level-2 purchase');
+    const d = await dist(ctx.M.uid); assert.equal(d.matchLeftBv, 5000); assert.equal(d.matchRightBv, 5000); assert.equal(d.matchedBv, 5000);
+  });
+  it('F14-04 a bigger side is carried forward until the other side catches up', async () => {
+    ctx.P2 = await joinFree(ctx.P1.left, 'p2'); await activate(ctx.P2);
+    const d = await dist(ctx.M.uid); assert.equal(d.matchLeftBv, 7500); assert.equal(d.matchedBv, 5000);
+    const r = await api('GET', '/api/matching', { token: ctx.M.token });
+    assert.deepEqual([r.body.data.carrySide, r.body.data.carryBv], ['left', 2500]);
+    assert.equal((await matchingOf(ctx.M.uid)).length, 2, 'no new bonus for the carried volume');
+  });
+  it('F14-05 the level limit applies: with 2 levels, a 3rd-level purchase adds nothing for M', async () => {
+    assert.equal((await setLevels(2)).status, 200);
+    const before = await dist(ctx.M.uid);
+    ctx.Q2 = await joinFree(ctx.Q1.left, 'q2'); await activate(ctx.Q2); // M -> Q (1) -> Q1 (2) -> Q2 (3)
+    const after = await dist(ctx.M.uid);
+    assert.equal(after.matchRightBv, before.matchRightBv); assert.equal((await matchingOf(ctx.M.uid)).length, 2);
+    const q1 = await dist(ctx.Q1.uid); assert.equal(q1.matchLeftBv, 2500, 'the direct parent still counts it');
+    assert.equal((await setLevels(10)).status, 200);
+  });
+  it('F14-06 every matching bonus lands in the held/earned balance and company ledger (cap applies later at payout)', async () => {
+    const d = await dist(ctx.M.uid);
+    assert.equal(d.commissionBvBalance, (await sumBv(ctx.M.uid, 'matching')) + (await sumBv(ctx.M.uid, 'direct_sponsor')));
+    assert.ok(await db.collection('companyLedger').findOne({ userId: ctx.M.uid, entryType: 'commission_payout' }));
   });
 });
 

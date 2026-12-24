@@ -4,6 +4,7 @@ import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { uploadKycFile } from '@/lib/imagekit';
 import { tryAutoActivate } from '@/lib/member-activation';
 import { publicSubmission } from '@/lib/kyc-docs';
+import { removeMatchingVolume } from '@/lib/matching';
 
 export const runtime = 'nodejs';
 
@@ -91,10 +92,8 @@ export async function DELETE(request: NextRequest) {
         const member = await dist.findOne({ uid: distributorId, addedBy: { $exists: true } }, { session });
         if (!member) throw new Error('Only directly added members can be deleted.');
         if (member.leftChildId || member.rightChildId) throw new Error('This member has a downline. Delete or move them first.');
-        const lots = await db.collection<any>('matchingLots').find({ sourceUserId: distributorId }, { session }).toArray();
-        if (lots.some(lot => lot.status !== 'available')) throw new Error('This member\'s BV was already matched, so they cannot be deleted.');
-        const txn = await db.collection<any>('transactions').findOne({ distributorId, status: 'paid' }, { session });
-        const bv = Number(lots[0]?.bvAmount ?? txn?.bvAtQuote ?? 0);
+        const bv = Number(member.bvBalance || 0);
+        await removeMatchingVolume({ db, session, member, bv });
         if (member.parentId && member.position) {
           await dist.updateOne({ uid: member.parentId }, { $set: { [`${member.position}ChildId`]: null }, $inc: { [`${member.position}Count`]: -1, [`${member.position}BV`]: -bv } }, { session });
           let node = await dist.findOne({ uid: member.parentId }, { session });
@@ -103,7 +102,6 @@ export async function DELETE(request: NextRequest) {
             node = await dist.findOne({ uid: node.parentId }, { session });
           }
         }
-        await db.collection('matchingLots').deleteMany({ sourceUserId: distributorId, status: 'available' }, { session });
         await dist.deleteOne({ uid: distributorId }, { session });
         await db.collection('users').deleteOne({ uid: distributorId }, { session });
         await db.collection('referralCodes').deleteMany({ ownerId: distributorId }, { session });

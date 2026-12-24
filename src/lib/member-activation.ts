@@ -1,6 +1,6 @@
 import { getMongoClient, getMongoDb } from './mongodb';
 import { getPackageConfig } from './package-config';
-import { autoMatchForOwner, createMatchingLots } from './matching';
+import { addMatchingVolume } from './matching';
 import { isActivated } from './activation';
 import { creditDirectSponsor, rollUpBv } from './network-activation';
 import { recordWalletTransaction, purchaseEntries } from './wallet-transactions';
@@ -40,9 +40,8 @@ export async function activateMember({ uid, phone, paymentOrderId, packageId }: 
       for (const entry of purchaseEntries({ userId: uid, orderId: paymentOrderId, paymentId: payment.razorpayPaymentId ?? payment.utr, packageId, priceInr: Number(payment.priceAtPurchase ?? payment.priceAtQuote ?? Number(payment.amount || 0) / 100), bv: pkg.bv, rate: payment.rateAtPurchase ?? payment.rateAtQuote, at: payment.capturedAt || now })) await recordWalletTransaction(entry, session);
       // Signup already counted this member in the upline's team size; activation adds their BV and starts the income flows.
       await rollUpBv(db, session, me, pkg.bv);
-      if (me.parentId && me.position) await createMatchingLots({ db, session, ownerIds: [me.parentId], side: me.position, sourceUserId: uid, sourceTransactionId: paymentOrderId, packageId, bvAmount: pkg.bv, createdAt: now });
-      // The parent is paid the matching bonus the moment an equal left/right pair exists; no manual redeem.
-      if (me.parentId) await autoMatchForOwner({ db, session, ownerId: me.parentId });
+      // Every ancestor within the matching depth is paid as soon as their left and right legs match; no manual redeem.
+      await addMatchingVolume({ db, session, buyer: me, bv: pkg.bv, now });
       if (me.sponsorId) await creditDirectSponsor({ db, session, sponsorId: me.sponsorId, buyerId: uid, paymentOrderId, packageId, bv: pkg.bv, bvRate: Number(pkg.bvRate || 1), now });
     });
   } finally { await session.endSession(); }
