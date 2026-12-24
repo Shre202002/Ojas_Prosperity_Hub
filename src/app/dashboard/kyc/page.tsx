@@ -156,8 +156,8 @@ export default function KYCPage() {
 
       <KycStepper step={step} done={done} onGo={setStep} />
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_320px] md:items-start">
-        <section className="space-y-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6" aria-labelledby="kyc-step-title">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_320px] md:items-start">
+        <section className="min-w-0 space-y-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6" aria-labelledby="kyc-step-title">
           <h2 id="kyc-step-title" ref={headingRef} tabIndex={-1} className="font-headline text-2xl font-bold outline-none">{STEP_TITLES[step]}</h2>
 
           {step === 0 && (
