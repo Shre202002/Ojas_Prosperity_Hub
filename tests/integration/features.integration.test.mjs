@@ -8,6 +8,7 @@ import { before, after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { MongoClient } from 'mongodb';
 
 const PORT = Number(process.env.IT_PORT || 9005);
@@ -741,5 +742,79 @@ describe('F13 Network tree colours by plan (pure logic)', () => {
     const r = spawnSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/lib/plan-colors.ts').then(x => { const m = x.default ?? x; console.log(JSON.stringify([1250, 2500, 4999, 5000, 9999, 10000, 14000, 19999, 20000, 200000].map(p => m.planTier(p).key))); })"], { cwd: process.cwd(), encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout.trim().split('\n').pop()), ['pink', 'pink', 'pink', 'green', 'green', 'golden', 'golden', 'golden', 'royal', 'royal']);
+  });
+});
+
+// ================================================================ F15
+describe('F15 Plan upgrade (pay the difference): plan, capping, sponsor bonus, matching volume', () => {
+  const upBody = (utr, extra = {}) => ({ packageId: 'pro', items: [{ id: 'p1', qty: 2 }], utr, amountPaid: 5000, paidAt: new Date().toISOString(), payerName: 'Test Payer', ...extra });
+  const submit = (user, body) => api('POST', '/api/payments/upgrade', { token: user.token, json: body });
+  const decide = (orderId, status) => api('PATCH', '/api/admin/payments', { token: ctx.admin.token, json: { orderId, status, reason: 'test' } });
+  before(async () => {
+    await db.collection('products').updateOne({ _id: 'p1' }, { $set: { stock: 100 } });
+    await db.collection('packages').insertOne({ id: 'pro', name: 'Pro', bv: 5000, description: 'Higher plan', active: true, cappingInr: 3000 });
+    ctx.US = await joinFree(ctx.admin.left, 'usp'); await activate(ctx.US);
+    ctx.UM = await joinFree(ctx.US.left, 'umm'); await activate(ctx.UM);
+    ctx.UN = await joinFree(ctx.US.right, 'unn'); // never activated
+  });
+  it('F15-01 submit an upgrade: waits for verification, stock reserved, nothing changes yet', async () => {
+    const before = (await db.collection('products').findOne({ _id: 'p1' })).stock;
+    const r = await submit(ctx.UM, upBody(nextUtr()));
+    assert.equal(r.status, 200, say(r)); ctx.upOrder = r.body.data.orderId;
+    assert.equal((await db.collection('products').findOne({ _id: 'p1' })).stock, before - 2);
+    assert.equal((await dist(ctx.UM.uid)).packageId, 'basic');
+    const t = await db.collection('transactions').findOne({ _id: ctx.upOrder });
+    assert.equal(t.kind, 'upgrade'); assert.equal(t.bvAtQuote, 2500); assert.equal(t.priceAtQuote, 5000);
+  });
+  it('F15-02 a second upgrade while one is waiting is refused', async () => {
+    const r = await submit(ctx.UM, upBody(nextUtr())); denied(r); assert.match(r.body.error, /waiting/i);
+  });
+  it('F15-03 verify: plan becomes Pro, BV 5,000, sponsor gets 10% of the 2,500 extra BV, upline matching volume grows by 2,500', async () => {
+    const parentBefore = await dist(ctx.US.uid); const sponsorBvBefore = await sumBv(ctx.US.uid, 'direct_sponsor');
+    const r = await decide(ctx.upOrder, 'verified'); assert.equal(r.status, 200, say(r));
+    const m = await dist(ctx.UM.uid); assert.equal(m.packageId, 'pro'); assert.equal(m.bvBalance, 5000);
+    assert.equal(await sumBv(ctx.US.uid, 'direct_sponsor'), sponsorBvBefore + 250);
+    const s = await dist(ctx.US.uid); assert.equal(s.matchLeftBv, (parentBefore.matchLeftBv || 0) + 2500); assert.equal(s.leftBV, parentBefore.leftBV + 2500);
+    assert.ok(await db.collection('companyLedger').findOne({ referenceId: ctx.upOrder, entryType: 'purchase_revenue' }));
+    assert.equal((await decide(ctx.upOrder, 'verified')).status, 400, 'a decided payment cannot be decided again');
+  });
+  it('F15-04 the new capping applies to the next payout (Rs 3,000 = 1,500 BV) and the excess is forfeited', async () => {
+    await db.collection('distributors').updateOne({ uid: ctx.UM.uid }, { $set: { commissionBvBalance: 4000 } });
+    const { run } = await runSlot(); const l = lineOf(run, ctx.UM.uid);
+    assert.equal(l.planId, 'pro'); assert.equal(l.payBv, 1500); assert.equal(l.forfeitBv, 2500); assert.equal(l.grossInr, 3000); assert.equal(l.feesInr, 450); assert.equal(l.sendInr, 2550);
+  });
+  it('F15-05 refused: same plan, lower plan, unknown plan, wrong BV, not activated, reused UTR', async () => {
+    for (const body of [upBody(nextUtr(), { packageId: 'pro' }), upBody(nextUtr(), { packageId: 'basic' }), upBody(nextUtr(), { packageId: 'nope' })]) denied(await submit(ctx.UM, body));
+    denied(await submit(ctx.US, upBody(nextUtr(), { items: [{ id: 'p2', qty: 1 }] })));
+    const un = await submit(ctx.UN, upBody(nextUtr())); denied(un); assert.match(un.body.error, /activate/i);
+    const utr = nextUtr(); const first = await submit(ctx.US, upBody(utr)); assert.equal(first.status, 200, say(first));
+    denied(await submit(ctx.UM, upBody(utr)));
+  });
+  it('F15-06 reject: plan stays, stock goes back, the UTR can be used again', async () => {
+    const row = await db.collection('transactions').findOne({ distributorId: ctx.US.uid, kind: 'upgrade', status: 'submitted' });
+    const before = (await db.collection('products').findOne({ _id: 'p1' })).stock;
+    assert.equal((await decide(row._id, 'rejected')).status, 200);
+    assert.equal((await db.collection('products').findOne({ _id: 'p1' })).stock, before + 2);
+    assert.equal((await dist(ctx.US.uid)).packageId, 'basic');
+    const again = await submit(ctx.US, upBody(row.utr)); assert.equal(again.status, 200, say(again));
+  });
+  it('F15-07 a member cannot upgrade for someone else or call the admin decision', async () => {
+    denied(await api('PATCH', '/api/admin/payments', { token: ctx.UM.token, json: { orderId: 'x', status: 'verified' } }));
+    const r = await api('GET', '/api/payments/upgrade', { token: ctx.UM.token }); assert.equal(r.status, 200); assert.equal(r.body.data.packageId, 'pro');
+  });
+  it('F15-08 simulation clock: manual file and automatic scale (1 real second = 1 simulated hour)', () => {
+    const code = "import('./src/lib/clock.ts').then(async (x) => { const m = x.default ?? x; const a = m.appNow().toISOString(); await new Promise(r => setTimeout(r, 2100)); console.log(JSON.stringify({ a, b: m.appNow().toISOString() })); })";
+    const run = (env) => spawnSync(process.execPath, ['--import', 'tsx', '-e', code], { cwd: process.cwd(), encoding: 'utf8', env: { ...process.env, ...env } });
+    const t0 = Date.parse('2031-01-01T05:30:00Z');
+    const auto = run({ SIM_TIME_SCALE: '3600', SIM_TIME_ANCHOR: '2031-01-01T05:30:00Z', SIM_REAL_START: String(Date.now()), NODE_ENV: 'development' });
+    assert.equal(auto.status, 0, auto.stderr); const o = JSON.parse(auto.stdout.trim().split('\n').pop());
+    const hours = (Date.parse(o.b) - t0) / 3_600_000; assert.ok(hours >= 2 && hours <= 6, `about 2 simulated hours after 2 real seconds, got ${hours}`);
+    const file = `${process.cwd()}/.sim-clock-test.txt`; fs.writeFileSync(file, '2031-03-05T12:00:00Z');
+    try {
+      const man = run({ SIM_CLOCK_FILE: file, NODE_ENV: 'development' }); const m = JSON.parse(man.stdout.trim().split('\n').pop());
+      assert.equal(m.a, '2031-03-05T12:00:00.000Z'); assert.equal(m.b, '2031-03-05T12:00:00.000Z', 'manual clock stands still');
+      const prod = run({ SIM_CLOCK_FILE: file, NODE_ENV: 'production' }); const p = JSON.parse(prod.stdout.trim().split('\n').pop());
+      assert.ok(Date.parse(p.a) > Date.parse('2026-01-01') && Date.parse(p.a) < t0, 'production ignores the simulation clock');
+    } finally { fs.rmSync(file, { force: true }); }
   });
 });

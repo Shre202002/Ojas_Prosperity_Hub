@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/server-auth';
 import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { releaseStock } from '@/lib/stock';
-import { tryAutoActivate } from '@/lib/member-activation';
+import { tryAutoActivate, applyUpgrade } from '@/lib/member-activation';
 import { creditRepurchaseCommissions } from '@/lib/repurchase';
 import { recordWalletTransaction, repurchaseEntry } from '@/lib/wallet-transactions';
 import { notify } from '@/lib/notifications';
@@ -46,7 +46,7 @@ export async function PATCH(request: NextRequest) {
     const db = await getMongoDb();
     const session = (await getMongoClient()).startSession();
     type RepurchaseDone = { buyerId: string; amount: number; bv: number; paid: { beneficiaryId: string; level: number; bv: number; amountInr: number }[] };
-    let verifiedMember = '', repurchaseResult: RepurchaseDone | null = null;
+    let verifiedMember = '', repurchaseResult: RepurchaseDone | null = null, upgradeResult: { uid: string; planName: string; capInr: number } | null = null;
     try {
       await session.withTransaction(async () => {
         const transactions = db.collection<any>('transactions');
@@ -72,12 +72,15 @@ export async function PATCH(request: NextRequest) {
           await recordWalletTransaction(repurchaseEntry({ userId: String(t.distributorId), orderId, priceInr: Number(t.priceAtQuote), bv: Number(t.bvAtQuote), at: now }), session);
           const paid = await creditRepurchaseCommissions({ db, session, buyerId: String(t.distributorId), orderId, bv: Number(t.bvAtQuote), now });
           repurchaseResult = { buyerId: String(t.distributorId), amount: Number(t.priceAtQuote), bv: Number(t.bvAtQuote), paid };
-        } else verifiedMember = String(t.distributorId || '');
-        await appendCompanyLedger({ entryType: 'purchase_revenue', direction: 'credit', amount: Number(t.priceAtQuote), referenceCollection: 'transactions', referenceId: orderId, userId: String(t.distributorId || ''), packageId: t.packageId || null, bv: t.bvAtQuote || null, description: t.kind === 'repurchase' ? `Repurchase (QR ${t.utr}): ${t.bvAtQuote} BV` : `Purchase (QR ${t.utr}): ${t.packageId || 'package'}` }, session);
+        } else if (t.kind === 'upgrade') upgradeResult = await applyUpgrade({ db, session, t, now });
+        else verifiedMember = String(t.distributorId || '');
+        await appendCompanyLedger({ entryType: 'purchase_revenue', direction: 'credit', amount: Number(t.priceAtQuote), referenceCollection: 'transactions', referenceId: orderId, userId: String(t.distributorId || ''), packageId: t.packageId || null, bv: t.bvAtQuote || null, description: t.kind === 'repurchase' ? `Repurchase (QR ${t.utr}): ${t.bvAtQuote} BV` : t.kind === 'upgrade' ? `Plan upgrade (QR ${t.utr}): ${t.fromPackageId} to ${t.packageId}` : `Purchase (QR ${t.utr}): ${t.packageId || 'package'}` }, session);
       });
     } finally { await session.endSession(); }
     // Payment verified: activate the member now if their phone and documents are already in (otherwise it happens when the documents arrive).
     if (verifiedMember) await tryAutoActivate(verifiedMember);
+    const up = upgradeResult as { uid: string; planName: string; capInr: number } | null;
+    if (up) await notify(up.uid, { type: 'plan_upgraded', title: 'Plan upgraded', body: `Your plan is now ${up.planName}${up.capInr ? ` (payout capping ₹${up.capInr.toLocaleString('en-IN')})` : ''}. The new capping applies from the next payout.`, link: '/dashboard/wallet' });
     const done = repurchaseResult as RepurchaseDone | null;
     if (done) {
       await notify(done.buyerId, { type: 'repurchase_verified', title: 'Repurchase verified', body: `Your repurchase of ${done.bv} BV (₹${done.amount.toLocaleString('en-IN')}) was verified.`, link: '/dashboard/repurchase' });

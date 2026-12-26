@@ -5,6 +5,7 @@ import { isActivated } from './activation';
 import { creditDirectSponsor, rollUpBv } from './network-activation';
 import { recordWalletTransaction, purchaseEntries } from './wallet-transactions';
 import { notify } from './notifications';
+import type { ClientSession, Db } from 'mongodb';
 
 export class ActivationError extends Error { constructor(public status: number, message: string) { super(message); } }
 export const MAX_ACCOUNTS_PER_PHONE = 5;
@@ -71,4 +72,25 @@ export async function tryAutoActivate(uid: string): Promise<boolean> {
     await notify(uid, { type: 'account_activated', title: 'Your account is activated', body: 'Your payment was verified and your documents are in. Any earnings that were on hold are now available to convert and withdraw.', link: '/dashboard' });
     return true;
   } catch (error: any) { console.error('[auto-activate]', uid, error?.message); return false; }
+}
+
+/**
+ * Applies a verified plan-upgrade payment inside the verification transaction: the member moves to the higher plan (so the new capping
+ * applies from the next payout), and the extra BV counts like a purchase of that BV: team BV up the line, matching volume, direct sponsor bonus.
+ */
+export async function applyUpgrade({ db, session, t, now }: { db: Db; session: ClientSession; t: any; now: Date }) {
+  const distributors = db.collection<any>('distributors');
+  const uid = String(t.distributorId);
+  const me = await distributors.findOne({ uid }, { session });
+  if (!me || !isActivated(me)) throw new Error('The member is not activated.');
+  if (me.packageId !== t.fromPackageId) throw new Error('The member\'s plan changed after this payment was submitted. Reject it and ask them to submit again.');
+  const target = await getPackageConfig(String(t.packageId));
+  if (!target) throw new Error('The target plan is no longer available.');
+  const diff = Number(t.bvAtQuote);
+  await distributors.updateOne({ uid }, { $set: { packageId: target.id, bvBalance: target.bv, upgradedAt: now, updatedAt: now } }, { session });
+  for (const entry of purchaseEntries({ userId: uid, orderId: String(t._id), paymentId: t.utr, packageId: target.id, priceInr: Number(t.priceAtQuote), bv: diff, rate: t.rateAtQuote, at: now })) await recordWalletTransaction(entry, session);
+  await rollUpBv(db, session, me, diff);
+  await addMatchingVolume({ db, session, buyer: me, bv: diff, now });
+  if (me.sponsorId) await creditDirectSponsor({ db, session, sponsorId: me.sponsorId, buyerId: uid, paymentOrderId: String(t._id), packageId: target.id, bv: diff, bvRate: Number(target.bvRate || 1), now });
+  return { uid, planName: target.name || target.id, capInr: Number((target as any).cappingInr) || 0 };
 }

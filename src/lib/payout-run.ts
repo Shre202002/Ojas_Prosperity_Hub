@@ -6,6 +6,7 @@ import { feeBreakdown } from './wallet-fees';
 import { appendCompanyLedger } from './company-ledger';
 import { recordWalletTransaction, conversionEntries, withdrawalEntry } from './wallet-transactions';
 import { notify, notifyAdmins } from './notifications';
+import { appNow } from './clock';
 
 const HALF_DAY = 12 * 3_600_000, IST_OFFSET = 19_800_000;
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -13,12 +14,12 @@ const roundBv = (v: number) => Math.round(v * 1e6) / 1e6;
 export const SLOT_PATTERN = /^\d{4}-\d{2}-\d{2}T(00|12)$/;
 
 /** The payout slot a moment belongs to: IST date + "12" (noon run) or "00" (midnight run), e.g. 2026-12-18T12. */
-export function slotIdFor(at = new Date()) {
+export function slotIdFor(at = appNow()) {
   const ist = new Date(at.getTime() + IST_OFFSET);
   return `${ist.toISOString().slice(0, 10)}T${ist.getUTCHours() >= 12 ? '12' : '00'}`;
 }
 /** When the next automatic payout happens (the next IST noon or midnight). */
-export const nextPayoutAt = (from = new Date()) => new Date((Math.floor((from.getTime() + IST_OFFSET) / HALF_DAY) + 1) * HALF_DAY - IST_OFFSET);
+export const nextPayoutAt = (from = appNow()) => new Date((Math.floor((from.getTime() + IST_OFFSET) / HALF_DAY) + 1) * HALF_DAY - IST_OFFSET);
 
 export type PayoutLine = { uid: string; name: string; upi: string | null; planId: string | null; balanceBv: number; capBv: number | null; payBv: number; forfeitBv: number; grossInr: number; feesInr: number; netInr: number; carriedInr: number; sendInr: number; withdrawalId: string | null; skipped?: string };
 
@@ -111,7 +112,7 @@ async function runClaimedSlot(db: Awaited<ReturnType<typeof getMongoDb>>, runs: 
   return { slotId, alreadyRun: false, run };
 }
 
-export const istLabel = (at = new Date()) => `${new Date(at.getTime() + IST_OFFSET).toISOString().slice(0, 16).replace('T', ' ')} IST`;
+export const istLabel = (at = appNow()) => `${new Date(at.getTime() + IST_OFFSET).toISOString().slice(0, 16).replace('T', ' ')} IST`;
 
 let lastCheckAt = 0;
 /** In-app backup for the hourly scheduler: run the current noon / midnight slot if it is not done. Throttled per server instance; never throws. */

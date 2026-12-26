@@ -28,13 +28,14 @@ const memberNav: NavItem[] = [
   { name: 'KYC Verification', short: 'KYC', href: '/dashboard/kyc', icon: ShieldCheck },
   { name: 'Network Reviews', short: 'Reviews', href: '/dashboard/network/reviews', icon: ClipboardCheck },
   { name: 'Repurchase', short: 'Repurchase', href: '/dashboard/repurchase', icon: Repeat },
+  { name: 'Upgrade Plan', short: 'Upgrade', href: '/dashboard/upgrade', icon: Repeat },
   { name: 'My Rank', short: 'Rank', href: '/dashboard/ranks', icon: Trophy },
   { name: 'AI Assistant', short: 'Assistant', href: '/dashboard/ai-assistant', icon: Sparkles },
   { name: 'Profile', short: 'Profile', href: '/dashboard/profile', icon: User },
 ];
 
 // Admins get the shared pages that apply to them plus the management group.
-const adminShared = memberNav.filter((item) => !['/dashboard/kyc', '/dashboard/wallet', '/dashboard/ranks', '/dashboard/repurchase'].includes(item.href));
+const adminShared = memberNav.filter((item) => !['/dashboard/kyc', '/dashboard/wallet', '/dashboard/ranks', '/dashboard/repurchase', '/dashboard/upgrade'].includes(item.href));
 const adminNav: NavItem[] = [
   { name: 'Wallets & Income', short: 'Wallets', href: '/dashboard/admin/wallet', icon: WalletCards },
   { name: 'KYC Review Hub', short: 'KYC Hub', href: '/dashboard/admin/kyc', icon: Fingerprint },

@@ -43,3 +43,6 @@ next-env.d.ts
 # firebase
 firebase-debug.log
 firestore-debug.log
+# simulation kit scratch (users, tokens, clock file, results)
+/.sim/
+/.sim-clock-test.txt
