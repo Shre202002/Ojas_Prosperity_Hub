@@ -32,3 +32,21 @@ export async function getMongoClient(): Promise<MongoClient> {
 export async function collection<T extends Document = Document>(name: string): Promise<Collection<T>> {
   return (await getMongoDb()).collection<T>(name);
 }
+
+const isConflict = (e: any) => e?.code === 112 || e?.errorLabels?.includes?.('TransientTransactionError') || /Write conflict/i.test(String(e?.message || ''));
+/** Many requests touching the same member at once make MongoDB answer "write conflict"; wait a random moment and try again. */
+export async function retryConflicts<T>(work: () => Promise<T>, tries = 10): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await work(); } catch (e: any) {
+      if (!isConflict(e) || i >= tries) throw e;
+      await new Promise((r) => setTimeout(r, 30 * i + Math.random() * 150 * i));
+    }
+  }
+}
+/** A client session whose withTransaction() retries write conflicts. */
+export async function startRetrySession() {
+  const session = (await getMongoClient()).startSession();
+  const original = session.withTransaction.bind(session);
+  session.withTransaction = ((fn: any, options?: any) => retryConflicts(() => original(fn, options))) as typeof session.withTransaction;
+  return session;
+}

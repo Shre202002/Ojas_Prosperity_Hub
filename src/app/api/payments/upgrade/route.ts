@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server-auth';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { isActivated } from '@/lib/activation';
 import { buildUpgradeQuote } from '@/lib/plan-quote';
 import { reserveStock } from '@/lib/stock';
@@ -49,9 +49,12 @@ export async function POST(request: NextRequest) {
     };
     const itemsText = quote.lines.map((l) => `${l.name} x${l.qty}`).join(', ').slice(0, 400);
     const db = await getMongoDb();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     try {
       await session.withTransaction(async () => {
+        // Lock the member's row so two quick submissions cannot both pass the "already waiting" check.
+        await db.collection<any>('distributors').updateOne({ uid: uid }, { $set: { paymentLockAt: new Date() } }, { session });
+        if (await db.collection<any>('transactions').findOne({ distributorId: uid, kind: 'upgrade', status: 'submitted' }, { session })) throw new Error('Your last upgrade payment is still waiting for verification.');
         const stockReserved = await reserveStock(db, session, quote.lines);
         await db.collection<any>('transactions').insertOne({ ...doc, stockReserved } as any, { session });
         await db.collection<any>('paymentVerifications').insertOne({ _id: doc._id, transactionId: doc._id, kind: 'upgrade', utr, liveUtr: utr, memberId: uid, memberName: String(member.name || ''), memberEmail: String(member.email || ''), memberUsername: String(member.username || ''), submittedBy: uid, packageId: quote.target.id, itemsText: `Upgrade ${quote.current.id} to ${quote.target.id}: ${itemsText}`.slice(0, 400), bv: quote.diffBv, expectedAmount: quote.priceAtQuote, amountPaid, payerName, paidAt, submittedAt: now, status: 'submitted', rejectionReason: null, verifiedBy: null, verifiedAt: null } as any, { session });

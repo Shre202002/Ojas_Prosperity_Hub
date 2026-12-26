@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { uploadKycFile } from '@/lib/imagekit';
 import { tryAutoActivate } from '@/lib/member-activation';
 import { publicSubmission } from '@/lib/kyc-docs';
@@ -85,7 +85,7 @@ export async function DELETE(request: NextRequest) {
     if (admin?.sponsorId) throw new Error('Only the Super Admin can delete members.');
     const { distributorId } = await request.json();
     const db = await getMongoDb();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     try {
       await session.withTransaction(async () => {
         const dist = db.collection<any>('distributors');

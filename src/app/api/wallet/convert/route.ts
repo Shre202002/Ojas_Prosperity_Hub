@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ObjectId } from 'mongodb';
 import { requireUser } from '@/lib/server-auth';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { recordWalletTransaction, conversionEntries } from '@/lib/wallet-transactions';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { feeBreakdown } from '@/lib/wallet-fees';
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     const fees = feeBreakdown(amount * rate);
     const [admin, tds, ebs] = ['admin', 'tds', 'ebs'].map((k) => fees.lines.find((l) => l.key === k)!.amount);
     const db = await getMongoDb(); const conversionId = new ObjectId(); const now = new Date();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     try {
       // Balance change, conversion record and ledger rows commit together or not at all.
       await session.withTransaction(async () => {

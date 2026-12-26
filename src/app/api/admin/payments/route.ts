@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 import { releaseStock } from '@/lib/stock';
 import { tryAutoActivate, applyUpgrade } from '@/lib/member-activation';
@@ -44,7 +44,7 @@ export async function PATCH(request: NextRequest) {
     const { orderId, status, reason } = await request.json();
     if (typeof orderId !== 'string' || !['verified', 'rejected'].includes(status)) throw new Error('A valid decision is required.');
     const db = await getMongoDb();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     type RepurchaseDone = { buyerId: string; amount: number; bv: number; paid: { beneficiaryId: string; level: number; bv: number; amountInr: number }[] };
     let verifiedMember = '', repurchaseResult: RepurchaseDone | null = null, upgradeResult: { uid: string; planName: string; capInr: number } | null = null;
     try {
@@ -65,6 +65,7 @@ export async function PATCH(request: NextRequest) {
           await releaseStock(db, session, t.stockReserved);
           return;
         }
+        if (Number(t.amountPaid) + 0.5 < Number(t.priceAtQuote)) throw new Error(`The member paid ₹${t.amountPaid} but the price is ₹${t.priceAtQuote}. Reject this payment (the member can pay again) or ask for the balance.`);
         await transactions.updateOne({ _id: orderId as any }, { $set: { status: 'paid', capturedAt: now, bvAtPurchase: t.bvAtQuote, rateAtPurchase: t.rateAtQuote, priceAtPurchase: t.priceAtQuote, verifiedBy: token.uid, verifiedAt: now, updatedAt: now } }, { session });
         await records.updateOne({ _id: orderId as any }, { $set: { status: 'verified', verifiedBy: token.uid, verifiedAt: now } }, { session });
         if (t.kind === 'repurchase') {

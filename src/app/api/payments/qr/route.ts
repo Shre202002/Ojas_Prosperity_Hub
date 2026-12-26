@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server-auth';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { isActivated } from '@/lib/activation';
 import { buildPlanQuote } from '@/lib/plan-quote';
 import { resolveTarget } from '@/lib/member-target';
@@ -62,9 +62,12 @@ export async function POST(request: NextRequest) {
     // Stock is reserved now, together with both payment records, so units cannot be sold twice while the payment waits 12-24 h for
     // verification. A rejected payment puts them back (see /api/admin/payments). Everything commits or nothing does.
     const db = await getMongoDb();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     try {
       await session.withTransaction(async () => {
+        // Lock the member's row so two quick submissions cannot both pass the "already waiting" check.
+        await db.collection<any>('distributors').updateOne({ uid: target }, { $set: { paymentLockAt: new Date() } }, { session });
+        if (await db.collection<any>('transactions').findOne({ distributorId: target, method: 'manual_qr', kind: { $ne: 'repurchase' }, status: 'submitted' }, { session })) throw new Error('Your payment is already waiting for verification.');
         const stockReserved = await reserveStock(db, session, quote.lines);
         await db.collection<any>('transactions').insertOne({ ...doc, stockReserved } as any, { session });
         // Separate collection the Super Admin searches and decides on; member name/email are copied in so search needs no joins.

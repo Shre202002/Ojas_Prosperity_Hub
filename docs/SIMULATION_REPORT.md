@@ -19,6 +19,15 @@ Environment: local app on port 9006, isolated database `ojas_simulation`, simula
 6. **Login has no lockout / rate limit** (cheater agent, see below).
 7. **Amount paid is not compared with the price automatically** (A-02): a member can submit Rs 1 for a Rs 2,500 plan; only the admin's eyes stop it (the admin screen shows expected and paid side by side).
 
+## Fixes applied after this report (tests F16-01..F16-04, suite 91/91)
+
+- Problem 1: live indexes created (`paymentVerifications.liveUtr` is now UNIQUE on the live database).
+- Problems 2 and 3: every transaction now retries MongoDB write conflicts with a random wait (`startRetrySession` in `src/lib/mongodb.ts`), so simultaneous joins / verifications / activations no longer fail or leave a member paid but not activated.
+- Problem 4: plan, upgrade and repurchase submissions lock the member's row and re-check "already waiting" inside the transaction.
+- Problem 5 (underpayment): the admin cannot verify a payment whose paid amount is below the price (reject it instead).
+- Problem 6: 8 wrong passwords lock that login for 15 minutes.
+- Not changed: problem 7 (400 vs 403 status codes), referral code case, profile "success" message.
+
 ## Not bugs (checked)
 
 - Balance above the plan cap before payout is by design: the cap is applied when the slot is paid; the rest is forfeited (proven in T-12..T-15, M-02).

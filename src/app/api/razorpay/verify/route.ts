@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 
 export const runtime = 'nodejs';
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     if (!valid) return NextResponse.json({ error: 'Payment signature could not be verified.' }, { status: 400 });
 
     const db = await getMongoDb();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     try { await session.withTransaction(async () => {
       const transaction = await db.collection<any>('transactions').findOne({ _id: orderId }, { session });
       if (!transaction) throw new Error('Payment order not found.');

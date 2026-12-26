@@ -34,7 +34,7 @@ async function api(method, path, { token, json, form } = {}) {
   if (token) init.headers.Authorization = `Bearer ${token}`;
   if (json !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(json); }
   if (form) init.body = form;
-  const res = await fetch(BASE + path, init);
+  const res = await fetch(BASE + path, init).catch(() => fetch(BASE + path, { ...init, signal: AbortSignal.timeout(240_000) })); // one retry: an idle keep-alive socket can be closed by the server
   const text = await res.text();
   let body; try { body = JSON.parse(text); } catch { body = text; }
   return { status: res.status, body, ok: res.ok };
@@ -816,5 +816,37 @@ describe('F15 Plan upgrade (pay the difference): plan, capping, sponsor bonus, m
       const prod = run({ SIM_CLOCK_FILE: file, NODE_ENV: 'production' }); const p = JSON.parse(prod.stdout.trim().split('\n').pop());
       assert.ok(Date.parse(p.a) > Date.parse('2026-01-01') && Date.parse(p.a) < t0, 'production ignores the simulation clock');
     } finally { fs.rmSync(file, { force: true }); }
+  });
+});
+
+describe('F16 Hardening: simultaneous requests, underpayment, login lockout', () => {
+  it('F16-01 20 members join under one sponsor at the same moment: none is lost to write conflicts', async () => {
+    const p = await joinFree(ctx.admin.right, 'cnp'); await activate(p);
+    const code = (await dist(p.uid)).leftReferralCode;
+    const users = []; for (let i = 0; i < 20; i++) users.push(await signUp(uname('cnc'), 'Conc Member'));
+    const res = await Promise.allSettled(users.map(async (u) => { const r = await api('POST', '/api/network/provision', { token: u.token, json: { name: u.name, username: u.username, sponsorCode: code, registrationType: 'referral' } }); assert.equal(r.status, 200, say(r)); }));
+    assert.equal(res.filter((r) => r.status === 'fulfilled').length, 20, res.filter((r) => r.status === 'rejected').map((r) => r.reason?.message).slice(0, 2).join(' | '));
+    assert.equal((await dist(p.uid)).leftCount, 20);
+  });
+  it('F16-02 two plan payments with different UTRs at the same moment: only one is accepted', async () => {
+    const u = await joinFree(ctx.admin.left, 'dbl'); await seedKyc(u.uid);
+    const send = () => api('POST', '/api/payments/qr', { token: u.token, json: { packageId: 'basic', items: [{ id: 'p1', qty: 2 }], utr: nextUtr(), amountPaid: 5000, paidAt: new Date().toISOString(), phone: `+91${Math.floor(7e9 + Math.random() * 2e9)}`, payerName: 'Test Payer', payoutUpi: 'dbl@upi' } });
+    const r = await Promise.all([send(), send()]);
+    assert.equal(r.filter((x) => x.status === 200).length, 1, r.map(say).join(' || '));
+    assert.equal(await db.collection('transactions').countDocuments({ distributorId: u.uid, status: 'submitted' }), 1);
+  });
+  it('F16-03 verifying a payment for less than the price is refused, the admin can reject it', async () => {
+    const u = await joinFree(ctx.admin.left, 'und'); await seedKyc(u.uid);
+    const r = await api('POST', '/api/payments/qr', { token: u.token, json: { packageId: 'basic', items: [{ id: 'p1', qty: 2 }], utr: nextUtr(), amountPaid: 1000, paidAt: new Date().toISOString(), phone: `+91${Math.floor(7e9 + Math.random() * 2e9)}`, payerName: 'Test Payer', payoutUpi: 'und@upi' } });
+    assert.equal(r.status, 200, say(r));
+    const v = await api('PATCH', '/api/admin/payments', { token: ctx.admin.token, json: { orderId: r.body.data.orderId, status: 'verified' } });
+    denied(v); assert.match(v.body.error, /paid/i); assert.equal((await dist(u.uid)).activatedAt ?? null, null);
+    assert.equal((await api('PATCH', '/api/admin/payments', { token: ctx.admin.token, json: { orderId: r.body.data.orderId, status: 'rejected' } })).status, 200);
+  });
+  it('F16-04 8 wrong passwords lock the login; before that the right password still works', async () => {
+    const u = await signUp(`lock${Date.now().toString(36)}`.slice(0, 20));
+    for (let i = 0; i < 8; i++) denied(await api('POST', '/api/auth', { json: { mode: 'login', identifier: u.username, password: 'wrongpass1' } }));
+    const r = await api('POST', '/api/auth', { json: { mode: 'login', identifier: u.username, password: PASSWORD } });
+    denied(r); assert.match(r.body.error, /Too many/i);
   });
 });

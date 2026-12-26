@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { appendCompanyLedger } from '@/lib/company-ledger';
 
 /**
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   try {
     if (event === 'payment.captured') {
       const db = await getMongoDb();
-      const session = (await getMongoClient()).startSession();
+      const session = await startRetrySession();
       try { await session.withTransaction(async () => {
       const transactions = db.collection<any>('transactions');
       const transSnap = await transactions.findOne({ _id: orderId }, { session });

@@ -27,8 +27,17 @@ export async function POST(request: NextRequest) {
       await users.insertOne(user);
     } else {
       const id = String(rawIdentifier ?? rawEmail ?? '').trim().toLowerCase();
+      // Brute-force guard: 8 wrong passwords for one login within 15 minutes locks it for the rest of that window.
+      const tries = await collection<any>('loginFailures'); const WINDOW = 15 * 60_000, MAX = 8;
+      const failed = await tries.findOne({ _id: id as any });
+      if (failed && failed.count >= MAX && Date.now() - failed.firstAt.getTime() < WINDOW) throw new Error('Too many wrong passwords. Try again in 15 minutes.');
       user = id ? await users.findOne(id.includes('@') ? { email: id } : { username: id }) : null;
-      if (!user || !valid(password, user.passwordHash)) throw new Error('Invalid username or password.');
+      if (!user || !valid(password, user.passwordHash)) {
+        if (failed && Date.now() - failed.firstAt.getTime() < WINDOW) await tries.updateOne({ _id: id as any }, { $inc: { count: 1 } });
+        else await tries.updateOne({ _id: id as any }, { $set: { count: 1, firstAt: new Date() } }, { upsert: true });
+        throw new Error('Invalid username or password.');
+      }
+      if (failed) await tries.deleteOne({ _id: id as any });
     }
     const token = randomBytes(32).toString('hex');
     await (await collection('sessions')).insertOne({ token, uid: user.uid, email: user.email || null, username: user.username || null, displayName: user.name, role: user.role, expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30) });

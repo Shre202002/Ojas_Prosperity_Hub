@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isActivated } from '@/lib/activation';
 import { ObjectId } from 'mongodb';
 import { requireUser } from '@/lib/server-auth';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { getTransferLock, getWithdrawalSettings, round2, UPI_PATTERN } from '@/lib/withdrawal-limits';
 import { recordWalletTransaction, withdrawalEntry } from '@/lib/wallet-transactions';
 import { notifyAdmins } from '@/lib/notifications';
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
 
     const withdrawal = { _id: new ObjectId(), userId: session.uid, amount, method, accountDetails, status: 'pending', createdAt: new Date() };
     const db = await getMongoDb();
-    const mongoSession = (await getMongoClient()).startSession();
+    const mongoSession = await startRetrySession();
     try {
       await mongoSession.withTransaction(async () => {
         // Debit first: it write-locks this member's document, so two simultaneous requests are serialised and the second sees the first one's request.

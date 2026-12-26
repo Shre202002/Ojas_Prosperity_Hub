@@ -1,5 +1,5 @@
 import { ObjectId } from 'mongodb';
-import { collection, getMongoClient, getMongoDb } from './mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from './mongodb';
 import { appendCompanyLedger } from './company-ledger';
 import { createUpiPayout, payoutsConfigured, PayoutError } from './razorpayx';
 import { recordWalletTransaction, updateWalletTransactionStatus, withdrawalRefundEntry } from './wallet-transactions';
@@ -8,7 +8,7 @@ export const toWithdrawalId = (id: string) => (ObjectId.isValid(id) ? new Object
 
 async function inTransaction<T>(work: (db: Awaited<ReturnType<typeof getMongoDb>>, session: any) => Promise<T>) {
   const db = await getMongoDb();
-  const session = (await getMongoClient()).startSession();
+  const session = await startRetrySession();
   try {
     let result!: T;
     await session.withTransaction(async () => { result = await work(db, session); });

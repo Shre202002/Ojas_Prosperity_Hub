@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/server-auth';
-import { collection, getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { isActivated } from '@/lib/activation';
 import { buildRepurchaseQuote } from '@/lib/repurchase';
 import { reserveStock } from '@/lib/stock';
@@ -49,9 +49,12 @@ export async function POST(request: NextRequest) {
     };
     const itemsText = quote.lines.map((l) => `${l.name} x${l.qty}`).join(', ').slice(0, 400);
     const db = await getMongoDb();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     try {
       await session.withTransaction(async () => {
+        // Lock the member's row so two quick submissions cannot both pass the "already waiting" check.
+        await db.collection<any>('distributors').updateOne({ uid: uid }, { $set: { paymentLockAt: new Date() } }, { session });
+        if (await db.collection<any>('transactions').findOne({ distributorId: uid, kind: 'repurchase', status: 'submitted' }, { session })) throw new Error('Your last repurchase payment is still waiting for verification.');
         // Stock is reserved now (put back if the payment is rejected), together with both payment records.
         const stockReserved = await reserveStock(db, session, quote.lines);
         await db.collection<any>('transactions').insertOne({ ...doc, stockReserved } as any, { session });

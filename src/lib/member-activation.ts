@@ -1,4 +1,4 @@
-import { getMongoClient, getMongoDb } from './mongodb';
+import { getMongoClient, getMongoDb, startRetrySession } from './mongodb';
 import { getPackageConfig } from './package-config';
 import { addMatchingVolume } from './matching';
 import { isActivated } from './activation';
@@ -19,7 +19,7 @@ export async function activateMember({ uid, phone, paymentOrderId, packageId }: 
   if (!paymentOrderId) throw new ActivationError(400, 'A verified payment is required.');
 
   const db = await getMongoDb();
-  const session = (await getMongoClient()).startSession();
+  const session = await startRetrySession();
   try {
     await session.withTransaction(async () => {
       const distributors = db.collection<any>('distributors');

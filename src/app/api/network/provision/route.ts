@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
-import { getMongoClient, getMongoDb } from '@/lib/mongodb';
+import { getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { requireUser } from '@/lib/server-auth';
 import { getPackageConfig } from '@/lib/package-config';
 import { appendCompanyLedger } from '@/lib/company-ledger';
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
     const packageInfo = isAdminRegistration || isFree ? null : await getPackageConfig(packageId);
     if (isAdminRegistration && email !== superAdminEmail()) throw new HttpError(403, 'Administrator access is restricted to the configured Super Admin email.');
     const db = await getMongoDb();
-    const session = (await getMongoClient()).startSession();
+    const session = await startRetrySession();
     let result;
     try {
       await session.withTransaction(async () => {
