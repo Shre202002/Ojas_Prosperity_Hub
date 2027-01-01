@@ -29,6 +29,11 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
+/** Payment records from the QR / repurchase / upgrade flows carry `_id` (older gateway ones carry `id`); dates may be a Date string or a seconds object. */
+const idOf = (t: any) => String(t.id ?? t._id ?? '');
+const timeOf = (t: any) => { const v = t.createdAt?.seconds ? t.createdAt.seconds * 1000 : t.createdAt ? new Date(t.createdAt).getTime() : NaN; return Number.isFinite(v) ? v : null; };
+const PENDING = ['created', 'submitted'];
+
 export default function AdminTransactionsPage() {
   const db = useFirestore();
   const { toast } = useToast();
@@ -47,9 +52,10 @@ export default function AdminTransactionsPage() {
   const { data: transactions, loading } = useCollection(transactionsQuery, 'transactions (admin)');
 
   const filteredTransactions = transactions?.filter(t => 
-    t.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    t.distributorId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    t.razorpayPaymentId?.toLowerCase().includes(searchTerm.toLowerCase())
+    idOf(t).toLowerCase().includes(searchTerm.toLowerCase()) ||
+    String(t.distributorId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    String(t.utr || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    String(t.razorpayPaymentId || '').toLowerCase().includes(searchTerm.toLowerCase())
   ) || [];
 
   const handleRefund = async (transactionId: string) => {
@@ -69,12 +75,12 @@ export default function AdminTransactionsPage() {
   const exportToCSV = () => {
     const headers = ['ID', 'Distributor', 'Package', 'Amount', 'Status', 'Date'];
     const rows = filteredTransactions.map(t => [
-      t.id,
+      idOf(t),
       t.distributorId || 'N/A',
-      t.packageId,
-      (t.amount / 100).toFixed(2),
+      t.packageId || t.kind || '',
+      (Number(t.amount || 0) / 100).toFixed(2),
       t.status,
-      new Date(t.createdAt?.seconds * 1000).toLocaleString()
+      timeOf(t) ? new Date(timeOf(t)!).toLocaleString() : ''
     ]);
 
     const csvContent = [headers, ...rows].map(e => e.join(",")).join("\n");
@@ -124,7 +130,7 @@ export default function AdminTransactionsPage() {
             <CardContent className="p-6">
               <div className="space-y-1">
                 <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{s} Count</p>
-                <p className="text-2xl font-mono-data font-bold">{filteredTransactions.filter(t => t.status === (s === 'pending' ? 'created' : s)).length}</p>
+                <p className="text-2xl font-mono-data font-bold">{filteredTransactions.filter(t => s === 'pending' ? PENDING.includes(t.status) : t.status === s).length}</p>
               </div>
             </CardContent>
           </Card>
@@ -154,6 +160,8 @@ export default function AdminTransactionsPage() {
                    <option value="all">All Status</option>
                    <option value="paid">Paid</option>
                    <option value="created">Created</option>
+                   <option value="submitted">Waiting for verification</option>
+                   <option value="rejected">Rejected</option>
                    <option value="failed">Failed</option>
                    <option value="refunded">Refunded</option>
                  </select>
@@ -188,30 +196,30 @@ export default function AdminTransactionsPage() {
                   </TableCell>
                 </TableRow>
               ) : filteredTransactions.map((t) => (
-                <TableRow key={t.id} className="group hover:bg-muted transition-colors">
-                  <TableCell className="font-mono-data text-xs">{t.id.slice(0, 12)}...</TableCell>
+                <TableRow key={idOf(t)} className="group hover:bg-muted transition-colors">
+                  <TableCell className="font-mono-data text-xs">{idOf(t).slice(0, 12)}...</TableCell>
                   <TableCell>
                     <div className="space-y-0.5">
                       <p className="font-bold text-sm">{t.distributorId || 'Guest'}</p>
-                      <p className="text-[10px] text-muted-foreground uppercase">{t.razorpayPaymentId || 'No Payment ID'}</p>
+                      <p className="text-[10px] text-muted-foreground uppercase">{t.razorpayPaymentId || t.utr || 'No Payment ID'}</p>
                     </div>
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className="uppercase font-bold text-[10px]">
-                      {t.packageId}
+                      {t.packageId || t.kind || '-'}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-bold">₹{(t.amount / 100).toLocaleString()}</TableCell>
+                  <TableCell className="font-bold">₹{(Number(t.amount || 0) / 100).toLocaleString()}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
                       {t.status === 'paid' && <CheckCircle2 className="w-3 h-3 text-emerald-500" />}
-                      {t.status === 'created' && <Clock className="w-3 h-3 text-amber-500" />}
+                      {PENDING.includes(t.status) && <Clock className="w-3 h-3 text-amber-500" />}
                       {t.status === 'failed' && <AlertCircle className="w-3 h-3 text-red-500" />}
                       {t.status === 'refunded' && <Ban className="w-3 h-3 text-muted-foreground" />}
                       <span className={cn(
                         "text-[10px] font-bold uppercase tracking-widest",
                         t.status === 'paid' ? 'text-emerald-600' :
-                        t.status === 'created' ? 'text-amber-600' :
+                        PENDING.includes(t.status) ? 'text-amber-600' :
                         t.status === 'failed' ? 'text-red-600' : 'text-muted-foreground'
                       )}>
                         {t.status}
@@ -219,19 +227,19 @@ export default function AdminTransactionsPage() {
                     </div>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {t.createdAt?.seconds ? new Date(t.createdAt.seconds * 1000).toLocaleString() : 'Just now'}
+                    {timeOf(t) ? new Date(timeOf(t)!).toLocaleString() : 'Just now'}
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-2">
                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary">
                         <ArrowUpRight className="w-4 h-4" />
                        </Button>
-                       {t.status === 'paid' && (
+                       {t.status === 'paid' && t.method !== 'manual_qr' && (
                          <Button 
                           variant="ghost" 
                           size="sm" 
                           className="h-8 text-xs text-red-500 hover:bg-red-500/10 font-bold"
-                          onClick={() => handleRefund(t.id)}
+                          onClick={() => handleRefund(idOf(t))}
                          >
                            Refund
                          </Button>
