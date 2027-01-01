@@ -11,7 +11,7 @@ import { UPI_PATTERN } from '@/lib/withdrawal-limits';
 export const runtime = 'nodejs';
 const fail = (error: any, fallback: string) => NextResponse.json({ error: error?.message || fallback }, { status: /Authentication/.test(error?.message || '') ? 401 : /only act/.test(error?.message || '') ? 403 : 400 });
 
-const publicView = (t: any) => t && { orderId: t._id, status: t.status, packageId: t.packageId, expectedAmount: t.priceAtQuote, amountPaid: t.amountPaid, utr: t.utr, submittedAt: t.submittedAt, rejectionReason: t.rejectionReason || null };
+const publicView = (t: any) => t && { orderId: t._id, status: t.status, packageId: t.packageId, expectedAmount: t.priceAtQuote, amountPaid: t.amountPaid, utr: t.utr, submittedAt: t.submittedAt, rejectionReason: t.rejectionReason || null, hasProof: Boolean(t.proof?.url) };
 
 /** Latest QR payment for the caller (or a member they added). */
 export async function GET(request: NextRequest) {

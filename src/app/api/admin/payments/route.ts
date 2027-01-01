@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       store.countDocuments(filter),
       store.countDocuments({ status: 'submitted' }),
     ]);
-    const data = rows.map((r: any) => ({ orderId: r._id, status: r.status, member: { uid: r.memberId, name: r.memberName, email: r.memberEmail, username: r.memberUsername }, packageId: r.packageId, kind: r.kind || 'activation', itemsText: r.itemsText || '', bv: r.bv, expectedAmount: r.expectedAmount, amountPaid: r.amountPaid, utr: r.utr, payerName: r.payerName, paidAt: r.paidAt, submittedAt: r.submittedAt, rejectionReason: r.rejectionReason || null, addedBy: r.submittedBy !== r.memberId ? r.submittedBy : null }));
+    const data = rows.map((r: any) => ({ orderId: r._id, status: r.status, member: { uid: r.memberId, name: r.memberName, email: r.memberEmail, username: r.memberUsername }, packageId: r.packageId, kind: r.kind || 'activation', itemsText: r.itemsText || '', bv: r.bv, expectedAmount: r.expectedAmount, amountPaid: r.amountPaid, utr: r.utr, payerName: r.payerName, paidAt: r.paidAt, submittedAt: r.submittedAt, rejectionReason: r.rejectionReason || null, hasProof: Boolean(r.hasProof), addedBy: r.submittedBy !== r.memberId ? r.submittedBy : null }));
     return NextResponse.json({ data, total, pending, page, pageSize: PAGE_SIZE });
   } catch (error) { return fail(error, 'Could not load payments.'); }
 }

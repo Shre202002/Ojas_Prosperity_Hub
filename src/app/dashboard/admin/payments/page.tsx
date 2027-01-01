@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, QrCode, Search, XCircle } from 'lucide-react';
 import { apiRequest } from '@/lib/app-auth';
+import { openProof } from '@/lib/proof-view';
 import { useCompanyPayment, useCompanyQr } from '@/lib/use-company-qr';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -102,7 +103,7 @@ export default function AdminPaymentsPage() {
                   <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
                     <div className="space-y-1 text-sm">
                       <p className="flex flex-wrap items-center gap-2 text-base font-semibold">{r.member.name || r.member.uid}<span className="font-normal text-muted-foreground">{r.member.email || (r.member.username ? `@${r.member.username}` : '')}</span><Badge className={STATUS_CLASS[r.status]}>{STATUS_LABEL[r.status] || r.status}</Badge></p>
-                      <p>Transaction ID <b className="font-mono">{r.utr}</b> · from {r.payerName}</p>
+                      <p>Transaction ID <b className="font-mono">{r.utr}</b> · from {r.payerName}{r.hasProof && <button type="button" onClick={() => openProof(r.orderId, '/api/payments/proof').catch((e) => toast({ variant: 'destructive', title: 'Could not open screenshot', description: e.message }))} className="ml-2 font-semibold text-primary underline">View screenshot</button>}</p>
                       <p>{r.kind === 'repurchase' ? <><Badge className="mr-2 bg-indigo-600">Repurchase</Badge>{r.itemsText} · </> : <>Plan <b className="uppercase">{r.packageId}</b> · </>}{r.bv} BV · expected <b>{money(r.expectedAmount)}</b> · paid <b className={mismatch ? 'text-red-600' : ''}>{money(r.amountPaid)}</b>{mismatch && <Badge variant="destructive" className="ml-2">Amount differs</Badge>}</p>
                       <p className="text-xs text-muted-foreground">Paid {when(r.paidAt)} · submitted {when(r.submittedAt)}{waiting ? ` (${ageHours(r.submittedAt)}h ago)` : ''}{r.addedBy ? ' · submitted by their sponsor' : ''}{r.rejectionReason ? ` · Reason: ${r.rejectionReason}` : ''}</p>
                     </div>

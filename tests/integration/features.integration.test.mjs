@@ -949,3 +949,39 @@ describe('F19 KYC is verified by the Super Admin only (not by the sponsor)', () 
     assert.equal(ok.status, 200, say(ok)); assert.equal((await dist(member.uid)).kycStatus, 'verified');
   });
 });
+
+describe('F20 Payment screenshot: who may add it, who may see it, and when', () => {
+  let m, out, orderId;
+  const upload = (token, id = orderId) => { const form = new FormData(); form.append('orderId', id); form.append('file', new Blob(['x'], { type: 'image/png' }), 'pay.png'); return api('POST', '/api/payments/proof', { token, form }); };
+  before(async () => {
+    m = await joinFree(ctx.admin.left, 'f20m'); out = await joinFree(ctx.admin.right, 'f20o');
+    const sub = await api('POST', '/api/payments/qr', { token: m.token, json: planBody(nextUtr()) });
+    assert.equal(sub.status, 200, say(sub)); orderId = sub.body.data.orderId;
+    assert.equal(sub.body.data.hasProof, false);
+  });
+  it('F20-01 needs a sign-in, the right member and a file', async () => {
+    assert.equal((await api('POST', '/api/payments/proof', { form: new FormData() })).status, 401);
+    assert.equal((await upload(out.token)).status, 403);
+    const form = new FormData(); form.append('orderId', orderId);
+    const noFile = await api('POST', '/api/payments/proof', { token: m.token, form }); assert.equal(noFile.status, 400); assert.match(noFile.body.error, /screenshot/i);
+  });
+  it('F20-02 the owner is accepted by the access check (storage is off in tests, so it fails safely and nothing is recorded)', async () => {
+    const r = await upload(m.token); assert.notEqual(r.status, 403); assert.notEqual(r.status, 200, say(r));
+    assert.equal((await db.collection('paymentVerifications').findOne({ _id: orderId })).hasProof ?? false, false);
+  });
+  it('F20-03 the Super Admin sees hasProof and can open it; strangers cannot; members see their own flag', async () => {
+    await db.collection('transactions').updateOne({ _id: orderId }, { $set: { proof: { url: 'https://ik.imagekit.io/x/p.png', fileId: 'x', path: '/p.png', filename: 'p.png', mime: 'image/png', size: 1 } } });
+    await db.collection('paymentVerifications').updateOne({ _id: orderId }, { $set: { hasProof: true } });
+    const list = await api('GET', `/api/admin/payments?utr=${(await db.collection('transactions').findOne({ _id: orderId })).utr}`, { token: ctx.admin.token });
+    assert.equal(list.body.data[0].hasProof, true, say(list));
+    assert.equal((await api('GET', `/api/payments/proof?id=${orderId}`, { token: out.token })).status, 403);
+    assert.notEqual((await api('GET', `/api/payments/proof?id=${orderId}`, { token: ctx.admin.token })).status, 403);
+    assert.notEqual((await api('GET', `/api/payments/proof?id=${orderId}`, { token: m.token })).status, 403);
+    assert.equal((await api('GET', '/api/payments/qr', { token: m.token })).body.data.hasProof, true);
+  });
+  it('F20-04 once the Super Admin has decided, no screenshot can be added', async () => {
+    const v = await api('PATCH', '/api/admin/payments', { token: ctx.admin.token, json: { orderId, status: 'rejected', reason: 'test' } });
+    assert.equal(v.status, 200, say(v));
+    const r = await upload(m.token); assert.equal(r.status, 400); assert.match(r.body.error, /decided/i);
+  });
+});
