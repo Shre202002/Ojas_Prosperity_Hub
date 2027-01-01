@@ -8,7 +8,7 @@ import { notifyAdmins } from '@/lib/notifications';
 
 export const runtime = 'nodejs';
 const fail = (error: any, fallback: string) => NextResponse.json({ error: error?.message || fallback }, { status: /Authentication/.test(error?.message || '') ? 401 : 400 });
-const publicView = (t: any) => t && { orderId: t._id, status: t.status, fromPackageId: t.fromPackageId, packageId: t.packageId, amount: t.priceAtQuote, bv: t.bvAtQuote, amountPaid: t.amountPaid, utr: t.utr, submittedAt: t.submittedAt, rejectionReason: t.rejectionReason || null };
+const publicView = (t: any) => t && { orderId: t._id, status: t.status, fromPackageId: t.fromPackageId, packageId: t.packageId, amount: t.priceAtQuote, bv: t.bvAtQuote, amountPaid: t.amountPaid, utr: t.utr, submittedAt: t.submittedAt, rejectionReason: t.rejectionReason || null, hasProof: Boolean(t.proof?.url) };
 
 /** The member's latest upgrade payment (waiting / verified / rejected). */
 export async function GET(request: NextRequest) {

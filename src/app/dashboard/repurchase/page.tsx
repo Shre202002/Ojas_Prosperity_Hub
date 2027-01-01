@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { ShotAdder, ShotPicker, uploadPaymentShot } from '@/components/payment/PaymentShot';
 import { useCart } from '@/lib/cart';
 import { isActivated } from '@/lib/activation';
 import { REPURCHASE_LEVEL_RATES } from '@/lib/mlm-constants';
@@ -27,6 +28,7 @@ export default function RepurchasePage() {
   const { data: me } = useDoc(ref);
   const [latest, setLatest] = useState<any>(undefined);
   const [busy, setBusy] = useState(false);
+  const [shot, setShot] = useState<File | null>(null);
   const [form, setForm] = useState({ utr: '', amountPaid: '', paidAt: localNow(), payerName: '' });
 
   const loadLatest = useCallback(() => apiRequest('/api/repurchase').then((r) => setLatest(r.data || null)).catch(() => setLatest(null)), []);
@@ -37,6 +39,7 @@ export default function RepurchasePage() {
     try {
       const r = await apiRequest('/api/repurchase', 'POST', { items: items.map((i) => ({ id: i.id, qty: i.qty })), utr: form.utr, amountPaid: Number(form.amountPaid), paidAt: new Date(form.paidAt).toISOString(), payerName: form.payerName });
       setLatest(r.data); clear();
+      if (shot) { const err = await uploadPaymentShot(r.data.orderId, shot); if (err) toast({ variant: 'destructive', title: 'Screenshot not uploaded', description: `${err} Your payment is submitted; you can add the screenshot again below.` }); setShot(null); await loadLatest(); }
       toast({ title: 'Repurchase submitted', description: 'We will verify your payment within 12-24 hours.' });
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not submit', description: e.message }); }
     finally { setBusy(false); }
@@ -59,6 +62,7 @@ export default function RepurchasePage() {
         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-100">
           <p className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4" />Repurchase submitted: verification in progress</p>
           <p className="text-sm">Transaction ID <b>{latest.utr}</b> · {money(latest.amountPaid)} · {latest.bv} BV · submitted {new Date(latest.submittedAt).toLocaleString('en-IN')}. This page updates automatically.</p>
+          <ShotAdder orderId={latest.orderId} hasProof={latest.hasProof} onUploaded={loadLatest} />
           <ContactUs txn={latest.utr} topic="my repurchase payment" />
         </div>
       )}
@@ -105,6 +109,7 @@ export default function RepurchasePage() {
               <div className="space-y-1.5"><Label htmlFor="rp-amt">Amount paid (₹)</Label><Input id="rp-amt" type="number" min="0" value={form.amountPaid} onChange={(e) => setForm({ ...form, amountPaid: e.target.value })} placeholder={String(subtotal)} /></div>
               <div className="space-y-1.5"><Label htmlFor="rp-when">Date & time of payment</Label><Input id="rp-when" type="datetime-local" max={localNow()} value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} /></div>
               <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="rp-payer">Paid from (name or UPI ID)</Label><Input id="rp-payer" value={form.payerName} onChange={(e) => setForm({ ...form, payerName: e.target.value })} /></div>
+              <div className="sm:col-span-2"><ShotPicker file={shot} onFile={setShot} label="Payment screenshot (optional, helps us verify faster)" /></div>
             </div>
             <Button className="h-12 w-full" disabled={busy || !form.utr.trim() || !Number(form.amountPaid) || !form.payerName.trim()} onClick={submit}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit payment for verification'}</Button>
           </CardContent>

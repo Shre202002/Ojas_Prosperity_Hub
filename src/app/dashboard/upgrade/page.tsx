@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { ShotAdder, ShotPicker, uploadPaymentShot } from '@/components/payment/PaymentShot';
 import { useCart } from '@/lib/cart';
 import { isActivated } from '@/lib/activation';
 import { isPlanFilled } from '@/lib/bv-plan';
@@ -30,6 +31,7 @@ export default function UpgradePage() {
   const [target, setTarget] = useState('');
   const [latest, setLatest] = useState<any>(undefined);
   const [busy, setBusy] = useState(false);
+  const [shot, setShot] = useState<File | null>(null);
   const [form, setForm] = useState({ utr: '', amountPaid: '', paidAt: localNow(), payerName: '' });
 
   const loadLatest = useCallback(() => apiRequest('/api/payments/upgrade').then((r) => setLatest(r.data || null)).catch(() => setLatest(null)), []);
@@ -49,6 +51,7 @@ export default function UpgradePage() {
     try {
       const r = await apiRequest('/api/payments/upgrade', 'POST', { packageId: target, items: items.map((i) => ({ id: i.id, qty: i.qty })), utr: form.utr, amountPaid: Number(form.amountPaid), paidAt: new Date(form.paidAt).toISOString(), payerName: form.payerName });
       setLatest(r.data); clear();
+      if (shot) { const err = await uploadPaymentShot(r.data.orderId, shot); if (err) toast({ variant: 'destructive', title: 'Screenshot not uploaded', description: `${err} Your payment is submitted; you can add the screenshot again below.` }); setShot(null); await loadLatest(); }
       toast({ title: 'Upgrade submitted', description: 'We will verify your payment within 12-24 hours.' });
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not submit', description: e.message }); }
     finally { setBusy(false); }
@@ -65,7 +68,7 @@ export default function UpgradePage() {
         <p className="mt-2 text-sm text-muted-foreground">You are on <b>{current.name}</b> ({money(current.price)}{current.cappingInr ? `, payout capping ${money(current.cappingInr)}` : ''}). Pay only the difference to move to a higher plan. The higher capping applies from the next 12 noon / 12 midnight payout, and the extra BV counts for your sponsor and your upline like a new purchase.</p>
       </div>
 
-      {waiting && <div className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"><p className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4" />Upgrade submitted: verification in progress</p><p className="text-sm">Transaction ID <b>{latest.utr}</b> · {money(latest.amountPaid)} · {latest.fromPackageId} to {latest.packageId}.</p></div>}
+      {waiting && <div className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"><p className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4" />Upgrade submitted: verification in progress</p><p className="text-sm">Transaction ID <b>{latest.utr}</b> · {money(latest.amountPaid)} · {latest.fromPackageId} to {latest.packageId}.</p><ShotAdder orderId={latest.orderId} hasProof={latest.hasProof} onUploaded={loadLatest} /></div>}
       {latest?.status === 'paid' && <div className="flex gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900"><CheckCircle2 className="mt-0.5 h-4 w-4" />Your last upgrade ({latest.fromPackageId} to {latest.packageId}) was verified.</div>}
       {latest?.status === 'rejected' && <div className="flex gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800"><XCircle className="mt-0.5 h-4 w-4" />Your last upgrade payment was rejected{latest.rejectionReason ? `: ${latest.rejectionReason}` : ''}. You can submit it again.</div>}
 
@@ -112,6 +115,7 @@ export default function UpgradePage() {
               <div className="space-y-1.5"><Label htmlFor="up-amt">Amount paid (₹)</Label><Input id="up-amt" type="number" min="0" value={form.amountPaid} onChange={(e) => setForm({ ...form, amountPaid: e.target.value })} placeholder={String(diffPrice)} /></div>
               <div className="space-y-1.5"><Label htmlFor="up-when">Date & time of payment</Label><Input id="up-when" type="datetime-local" max={localNow()} value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} /></div>
               <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="up-payer">Paid from (name or UPI ID)</Label><Input id="up-payer" value={form.payerName} onChange={(e) => setForm({ ...form, payerName: e.target.value })} /></div>
+              <div className="sm:col-span-2"><ShotPicker file={shot} onFile={setShot} label="Payment screenshot (optional, helps us verify faster)" /></div>
             </div>
             <Button className="h-12 w-full" disabled={busy || !form.utr.trim() || !Number(form.amountPaid) || !form.payerName.trim()} onClick={submit}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit payment for verification'}</Button>
           </CardContent>

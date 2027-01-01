@@ -984,4 +984,14 @@ describe('F20 Payment screenshot: who may add it, who may see it, and when', () 
     assert.equal(v.status, 200, say(v));
     const r = await upload(m.token); assert.equal(r.status, 400); assert.match(r.body.error, /decided/i);
   });
+  it('F20-05 a repurchase payment takes the screenshot the same way (same record, same rules)', async () => {
+    const r = await joinFree(ctx.admin.right, 'f20r'); await activate(r);
+    const sub = await api('POST', '/api/repurchase', { token: r.token, json: { items: [{ id: 'p2', qty: 1 }], utr: nextUtr(), amountPaid: 200, paidAt: new Date().toISOString(), payerName: 'Pay Er' } });
+    assert.equal(sub.status, 200, say(sub)); const id = sub.body.data.orderId; assert.equal(sub.body.data.hasProof, false);
+    assert.equal((await upload(out.token, id)).status, 403);
+    assert.notEqual((await upload(r.token, id)).status, 403);
+    await db.collection('transactions').updateOne({ _id: id }, { $set: { proof: { url: 'https://ik.imagekit.io/x/p.png', fileId: 'x', path: '/p.png', filename: 'p.png', mime: 'image/png', size: 1 } } });
+    assert.equal((await api('GET', '/api/repurchase', { token: r.token })).body.data.hasProof, true);
+    assert.equal((await api('GET', `/api/payments/proof?id=${id}`, { token: out.token })).status, 403);
+  });
 });

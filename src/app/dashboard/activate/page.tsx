@@ -21,13 +21,12 @@ import { useActivationWatcher } from '@/lib/use-activation-watcher';
 import { useCompanyPayment, useCompanyQr } from '@/lib/use-company-qr';
 import { KycFlow } from '@/components/kyc/KycFlow';
 import { Celebration } from '@/components/activation/Celebration';
-import { shrinkImage } from '@/lib/upload-utils';
+import { ShotAdder, ShotPicker, uploadPaymentShot } from '@/components/payment/PaymentShot';
 
 const PlanPickerDialog = dynamic(() => import('@/components/store/PlanPickerDialog').then((m) => m.PlanPickerDialog), { ssr: false });
 const money = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const localNow = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
 const STEPS = ['Phone', 'UPI', 'Plan', 'Pay', 'KYC', 'Verify', 'Done'] as const;
-const SHOT_TYPES = 'image/jpeg,image/png,image/webp,application/pdf';
 
 /** Numbered progress bar: finished steps are ticked, the current one is highlighted. */
 function Stepper({ step }: { step: number }) {
@@ -65,17 +64,6 @@ function ContactUs({ txn }: { txn?: string }) {
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
       {wa && <Button asChild className="h-11 gap-2 bg-emerald-600 text-white hover:bg-emerald-700"><a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" />Contact us</a></Button>}
       {SITE.phone && <Button asChild variant="outline" className="h-11 gap-2"><a href={`tel:${SITE.phone.replace(/\s/g, '')}`}><PhoneCall className="h-4 w-4" />Call {SITE.phone}</a></Button>}
-    </div>
-  );
-}
-
-/** Small file picker for the optional payment screenshot. */
-function ShotPicker({ file, onFile, label }: { file: File | null; onFile: (f: File | null) => void; label: string }) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor="shot">{label}</Label>
-      <Input id="shot" type="file" accept={SHOT_TYPES} onChange={async (e) => { const picked = e.target.files?.[0]; onFile(picked ? await shrinkImage(picked) : null); }} />
-      {file && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><ImagePlus className="h-3.5 w-3.5" />{file.name}</p>}
     </div>
   );
 }
@@ -145,17 +133,12 @@ function ActivateContent() {
   const verified = pay?.status === 'paid';
   const ready = phoneOk && verified && docsDone;
   const planReady = selected && isPlanFilled(selected, totalBv);
-  const token = () => localStorage.getItem('sjapl_session_token') || '';
 
-  /** Sends the optional screenshot for an already submitted payment. Returns false (after telling the member) if it failed. */
+  /** Sends the optional screenshot for an already submitted payment; tells the member if it failed. */
   async function sendShot(orderId: string, file: File) {
-    try {
-      const body = new FormData(); body.append('orderId', orderId); body.append('file', file);
-      const res = await fetch('/api/payments/proof', { method: 'POST', headers: { Authorization: `Bearer ${token()}` }, body });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out.error || 'Upload failed.');
-      return true;
-    } catch (e: any) { toast({ variant: 'destructive', title: 'Screenshot not uploaded', description: `${e.message} Your payment is submitted; you can add the screenshot again on the next screen.` }); return false; }
+    const error = await uploadPaymentShot(orderId, file);
+    if (error) toast({ variant: 'destructive', title: 'Screenshot not uploaded', description: `${error} Your payment is submitted; you can add the screenshot again on the next screen.` });
+    return !error;
   }
 
   async function submitPayment() {
@@ -170,13 +153,6 @@ function ActivateContent() {
       setStep(docsDone ? 6 : 5);
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not submit', description: e.message }); }
     finally { setBusy(false); }
-  }
-
-  async function addShot() {
-    if (!pay || !shot) return;
-    setBusy(true);
-    if (await sendShot(pay.orderId, shot)) { setShot(null); await loadPay(); toast({ title: 'Screenshot uploaded' }); }
-    setBusy(false);
   }
 
   async function activate() {
@@ -324,10 +300,7 @@ function ActivateContent() {
               <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-100">
                 <p className="flex items-center gap-2 font-semibold"><Clock className="h-4 w-4" />Payment submitted</p>
                 <p className="text-sm">Transaction ID <b>{pay.utr}</b> · {money(pay.amountPaid)} · submitted {submittedAt}. Our team verifies payments within <b>12-24 hours</b>. This page updates automatically.</p>
-                <div className="space-y-2 border-t border-amber-300/60 pt-3">
-                  <ShotPicker file={shot} onFile={setShot} label={pay.hasProof ? 'Screenshot uploaded ✓ Replace it (optional)' : 'Add your payment screenshot (optional)'} />
-                  {shot && <Button type="button" size="sm" disabled={busy} onClick={addShot}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Upload screenshot'}</Button>}
-                </div>
+                <ShotAdder orderId={pay.orderId} hasProof={pay.hasProof} onUploaded={loadPay} />
                 <div className="space-y-2"><p className="text-xs">Questions about your payment? Contact us.</p><ContactUs txn={pay.utr} /></div>
               </div>
             )}
