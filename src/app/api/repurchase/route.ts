@@ -37,7 +37,6 @@ export async function POST(request: NextRequest) {
     if (Number.isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 5 * 60_000) throw new Error('Enter the date and time you paid.');
     const payerName = String(body.payerName || '').trim().slice(0, 80);
     if (payerName.length < 2) throw new Error('Enter the name or UPI ID you paid from.');
-    if (await transactions.findOne({ distributorId: uid, kind: 'repurchase', status: 'submitted' })) throw new Error('Your last repurchase payment is still waiting for verification.');
     if (await transactions.findOne({ utr, status: { $ne: 'rejected' } })) throw new Error('This Transaction ID has already been submitted.');
 
     const quote = await buildRepurchaseQuote(body.items);

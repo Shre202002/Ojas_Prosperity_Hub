@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/server-auth';
+import { requireAdmin, errorStatus } from '@/lib/server-auth';
 import { collection, getMongoClient, getMongoDb, startRetrySession } from '@/lib/mongodb';
 import { uploadKycFile } from '@/lib/imagekit';
 import { tryAutoActivate } from '@/lib/member-activation';
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     for (const submission of submissions as any[]) if (!latest.has(submission.distributorId)) latest.set(submission.distributorId, submission);
     return NextResponse.json({ data: (distributors as any[]).map(distributor => ({ distributor, user: userByUid.get(distributor.uid) || null, submission: publicSubmission(latest.get(distributor.uid) || null) })) });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Could not load KYC records.' }, { status: error.message?.includes('Authentication') ? 401 : 403 });
+    return NextResponse.json({ error: error.message || 'Could not load KYC records.' }, { status: errorStatus(error.message, 403) });
   }
 }
 
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     await tryAutoActivate(distributorId);
     return NextResponse.json({ data: publicSubmission(data) });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Could not upload KYC documents.' }, { status: error.message?.includes('Authentication') ? 401 : 400 });
+    return NextResponse.json({ error: error.message || 'Could not upload KYC documents.' }, { status: errorStatus(error.message) });
   }
 }
 
@@ -74,7 +74,7 @@ export async function PATCH(request: NextRequest) {
     ]);
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Could not update KYC.' }, { status: error.message?.includes('Authentication') ? 401 : 400 });
+    return NextResponse.json({ error: error.message || 'Could not update KYC.' }, { status: errorStatus(error.message) });
   }
 }
 
@@ -111,6 +111,6 @@ export async function DELETE(request: NextRequest) {
     } finally { await session.endSession(); }
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Could not delete member.' }, { status: error.message?.includes('Authentication') ? 401 : 400 });
+    return NextResponse.json({ error: error.message || 'Could not delete member.' }, { status: errorStatus(error.message) });
   }
 }

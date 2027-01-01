@@ -27,17 +27,18 @@ export async function POST(request: NextRequest) {
       await users.insertOne(user);
     } else {
       const id = String(rawIdentifier ?? rawEmail ?? '').trim().toLowerCase();
-      // Brute-force guard: 8 wrong passwords for one login within 15 minutes locks it for the rest of that window.
-      const tries = await collection<any>('loginFailures'); const WINDOW = 15 * 60_000, MAX = 8;
-      const failed = await tries.findOne({ _id: id as any });
-      if (failed && failed.count >= MAX && Date.now() - failed.firstAt.getTime() < WINDOW) throw new Error('Too many wrong passwords. Try again in 15 minutes.');
+      // Brute-force guard: 8 wrong passwords for one login, or 40 from one IP address, within 15 minutes lock it for the rest of that window.
+      const tries = await collection<any>('loginFailures'); const WINDOW = 15 * 60_000;
+      const ipKey = `ip:${(request.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()}`;
+      const limits: [string, number][] = [[id, 8], [ipKey, 40]];
+      const records = await Promise.all(limits.map(([key]) => tries.findOne({ _id: key as any })));
+      limits.forEach(([, max], i) => { const r = records[i]; if (r && r.count >= max && Date.now() - r.firstAt.getTime() < WINDOW) throw new Error('Too many wrong passwords. Try again in 15 minutes.'); });
       user = id ? await users.findOne(id.includes('@') ? { email: id } : { username: id }) : null;
       if (!user || !valid(password, user.passwordHash)) {
-        if (failed && Date.now() - failed.firstAt.getTime() < WINDOW) await tries.updateOne({ _id: id as any }, { $inc: { count: 1 } });
-        else await tries.updateOne({ _id: id as any }, { $set: { count: 1, firstAt: new Date() } }, { upsert: true });
+        await Promise.all(limits.map(([key], i) => { const r = records[i]; return r && Date.now() - r.firstAt.getTime() < WINDOW ? tries.updateOne({ _id: key as any }, { $inc: { count: 1 } }) : tries.updateOne({ _id: key as any }, { $set: { count: 1, firstAt: new Date() } }, { upsert: true }); }));
         throw new Error('Invalid username or password.');
       }
-      if (failed) await tries.deleteOne({ _id: id as any });
+      if (records[0]) await tries.deleteOne({ _id: id as any });
     }
     const token = randomBytes(32).toString('hex');
     await (await collection('sessions')).insertOne({ token, uid: user.uid, email: user.email || null, username: user.username || null, displayName: user.name, role: user.role, expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30) });

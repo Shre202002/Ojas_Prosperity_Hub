@@ -1,20 +1,17 @@
 
 'use client';
 
-import { useState } from 'react';
 import { useAuth, useUser, useFirestore, useDoc, useMemoFirebase, doc } from '@/lib/app-auth';
 import { isActivated } from '@/lib/activation';
 import { GenealogyTree } from '@/components/network/GenealogyTree';
 import { NetworkPageSkeleton } from '@/components/network/TreeSkeleton';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Search, Info } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { Info } from 'lucide-react';
 import AdminTreesPage from '@/app/dashboard/admin/trees/page';
 
 export default function NetworkPage() {
   const auth = useAuth();
   const { user } = useUser(auth);
-  const [search, setSearch] = useState('');
   const db = useFirestore();
   const meRef = useMemoFirebase(() => (db && user?.uid ? doc(db, 'distributors', user.uid) : null), [db, user?.uid]);
   const { data: me } = useDoc(meRef);
@@ -28,19 +25,10 @@ export default function NetworkPage() {
         <div className="space-y-2">
           <h1 className="text-2xl font-headline font-bold sm:text-4xl">My Network</h1>
           <p className="text-muted-foreground max-w-lg">
-            Track your binary placement and team on each leg.
+            Track your binary placement and team on each leg. Use the search box above the tree to jump to any member.
           </p>
         </div>
 
-        <div className="relative w-full md:w-80">
-          <Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
-          <Input 
-            placeholder="Search downline by ID..." 
-            className="pl-10 h-10 rounded-xl"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
       </div>
 
       <div className="bg-card px-4 py-3 sm:px-6 rounded-2xl border flex items-center gap-3 text-sm font-medium text-muted-foreground shadow-sm w-full sm:w-fit">

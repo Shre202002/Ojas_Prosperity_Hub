@@ -179,3 +179,34 @@ Real browser screens (upgrade page, matching panel) were not clicked through; ho
 | V-12 | upgrade racing with the payout run: the line is consistent with the plan at that moment (cap Rs 1,500 or Rs 2,500, never in between) | true | true | PASS |
 | V-13 | plan is Growth DS and the sponsor bonus on the upgrade was paid once | ["growth",1] | ["growth",1] | PASS |
 
+
+## Big tree matching test (100 + 100 members, 10 levels)
+
+Scenario `tests/sim/scenarios/bigtree.mjs`. 200 members were registered through the real API (left leg 100, right leg 100; a 12-level spine on each side plus 88 fillers per leg placed by spillover; 10 members only registered and not activated), then 10 more activated at the same moment, plus 3 extra members for the settings tests. An independent in-memory model replays every purchase (the nearest 10 ancestors get the BV on the leg the buyer hangs from; newly matched BV x 2 x 15%; 10% sponsor bonus to the referrer only) and is compared with the database for **every member after every one of 190 purchases**.
+
+Result: **39 of 39 checks pass, 0 mismatches.**
+
+- Every purchase reached exactly the 10 nearest ancestors (parent, grand-parent ... up to the Super Admin when within 10 levels) and nobody beyond the 10th (B-01..B-03).
+- The spillover tree grew very deep (deepest member 56 levels below the Super Admin), so only the 62 activated members within 10 levels feed the Super Admin's legs; they add up to exactly the model (216,250 BV).
+- Super Admin balance: matching 19,500 BV + direct sponsor 1,250 BV = 20,750 BV = Rs 41,500. The wallet screen, the commission records, the 30 wallet entries and the company ledger all agree (B-04..B-11).
+- The direct sponsor bonus goes only to the referrer, once per activated member (190 of 190), including the 164 members whose referrer is not their parent (B-12).
+- Matching depth 3 reached exactly 3 ancestors; back to 10 reached exactly 10; matching percentage 20% and back to 15% applied from the next purchase only (B-13..B-20).
+- 10 members activating at the same moment under one line: all succeeded and the final numbers equal the model (B-29).
+- Repurchase of 1,000 BV by the deepest member paid the sponsor chain 20/10/7/5/4/3/3/3/3/3% and nobody else (B-21, B-22).
+- Payout slots paid exactly min(balance, plan cap) minus 15% fees; audit after the run: no violations (B-23..B-28).
+
+| Checkpoint | Members | Super Admin left / right volume (BV) | Matched (BV) | Admin balance Rs (database) | Admin balance Rs (model) | Mismatches |
+|---|---|---|---|---|---|---|
+| L1 | 1 | 2,500 / 0 | 0 | 500.00 | 500.00 | 0 |
+| L10 | 10 | 33,750 / 0 | 0 | 500.00 | 500.00 | 0 |
+| L50 | 50 | 101,250 / 0 | 0 | 500.00 | 500.00 | 0 |
+| L100 | 100 | 151,250 / 0 | 0 | 500.00 | 500.00 | 0 |
+| R1 | 101 | 151,250 / 10,000 | 10,000 | 8,500.00 | 8,500.00 | 0 |
+| R10 | 110 | 151,250 / 37,500 | 37,500 | 25,000.00 | 25,000.00 | 0 |
+| R50 | 150 | 151,250 / 55,000 | 55,000 | 35,500.00 | 35,500.00 | 0 |
+| R100 | 200 | 151,250 / 65,000 | 65,000 | 41,500.00 | 41,500.00 | 0 |
+| ALL | 200 | 151,250 / 65,000 | 65,000 | 41,500.00 | 41,500.00 | 0 |
+| AFTER-SETTINGS | 203 | 151,250 / 65,000 | 65,000 | 41,500.00 | 41,500.00 | 0 |
+| AFTER-CONCURRENT | 213 | 151,250 / 65,000 | 65,000 | 41,500.00 | 41,500.00 | 0 |
+
+Limits of this run: no unactivated member had earnings in this tree (they sat at the bottom), so held earnings are proven only by the earlier money scenario (M-05..M-07). The tree is narrow and deep because of how spillover places members, not a full binary tree; a wide tree is covered by S-10 only.

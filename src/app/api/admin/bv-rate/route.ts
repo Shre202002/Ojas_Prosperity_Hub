@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/server-auth';
+import { requireAdmin, errorStatus } from '@/lib/server-auth';
 import { getMongoClient, getMongoDb } from '@/lib/mongodb';
 export const runtime = 'nodejs';
 export async function PUT(request: NextRequest) {
@@ -19,5 +19,5 @@ export async function PUT(request: NextRequest) {
       await db.collection('bv_rate').insertOne(created, { session });
     }));
     return NextResponse.json({ data: created }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (e: any) { return NextResponse.json({ error: e.message || 'Could not update BV rate.' }, { status: 400 }); }
+  } catch (e: any) { return NextResponse.json({ error: e.message || 'Could not update BV rate.' }, { status: errorStatus(e.message) }); }
 }

@@ -46,6 +46,8 @@
 .gt li:last-child::before { border-right: 2px solid var(--tree-line, var(--vx-line)); border-radius: 0 12px 0 0; }
 .gt li:first-child::after { border-radius: 12px 0 0 0; }
 .gt ul::before { content: ''; position: absolute; top: 0; left: 50%; height: 28px; border-left: 2px solid var(--vx-line); }
+.gt-flash { animation: gt-flash 1s ease-in-out 3; }
+@keyframes gt-flash { 50% { box-shadow: 0 0 0 4px var(--gt-glow, #d4a017); } }
 .gt-card { transition: transform .25s ease, box-shadow .25s ease; }
 @media (hover: hover) { .gt-card:hover { transform: translateY(-3px); box-shadow: 0 10px 30px -10px var(--gt-glow, rgba(0,0,0,.25)); } }
 

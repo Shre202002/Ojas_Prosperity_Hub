@@ -17,6 +17,7 @@ export async function PATCH(request: NextRequest) {
       if (!UPI_PATTERN.test(payoutUpi)) return NextResponse.json({ error: 'Enter a valid UPI ID, for example name@bank.' }, { status: 400 });
       await (await collection('distributors')).updateOne({ uid: session.uid }, { $set: { payoutUpi, updatedAt: new Date() } });
     }
-    return NextResponse.json({ success: true });
+    const allowed = ['displayName', 'photoURL', 'payoutUpi'];
+    return NextResponse.json({ success: true, ignored: Object.keys(body).filter((k) => !allowed.includes(k)) });
   } catch (error: any) { return NextResponse.json({ error: error.message }, { status: 401 }); }
 }

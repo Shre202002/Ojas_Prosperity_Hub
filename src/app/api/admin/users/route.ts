@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/server-auth';
+import { requireAdmin, errorStatus } from '@/lib/server-auth';
 import { getMongoDb } from '@/lib/mongodb';
 import { randomBytes } from 'crypto';
 import { hashPassword } from '@/lib/password-hash';
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
       .map(user => ({ user: { uid: user.uid, name: user.name, email: user.email, username: user.username, role: user.role, createdAt: user.createdAt }, distributor: distributorByUid.get(user.uid) || null, payment: paymentByUid.get(user.uid) || null, kyc: kycByUid.get(user.uid) || null }));
     return NextResponse.json({ data });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Could not load users.' }, { status: error.message?.includes('Authentication') ? 401 : 403 });
+    return NextResponse.json({ error: error.message || 'Could not load users.' }, { status: errorStatus(error.message, 403) });
   }
 }
 
@@ -44,6 +44,6 @@ export async function PATCH(request: NextRequest) {
     await db.collection('sessions').deleteMany({ uid });
     return NextResponse.json({ temporaryPassword });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Could not reset password.' }, { status: error.message?.includes('Authentication') ? 401 : 403 });
+    return NextResponse.json({ error: error.message || 'Could not reset password.' }, { status: errorStatus(error.message, 403) });
   }
 }

@@ -46,7 +46,7 @@ export default function AdminTreesPage() {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && searchTerm) {
                 const q = searchTerm.trim().toLowerCase();
-                const hit = distributors?.find((d: any) => d.uid === searchTerm.trim() || String(d.name || '').toLowerCase() === q || String(d.name || '').toLowerCase().includes(q));
+                const hit = distributors?.find((d: any) => d.uid === searchTerm.trim() || String(d.username || '').toLowerCase() === q || String(d.name || '').toLowerCase() === q || String(d.name || '').toLowerCase().includes(q) || String(d.username || '').toLowerCase().includes(q));
                 setRootId(hit?.uid || searchTerm.trim());
               }
             }}

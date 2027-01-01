@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/server-auth';
+import { requireAdmin, errorStatus } from '@/lib/server-auth';
 import { listWalletTransactions, walletTransactionsToCsv } from '@/lib/wallet-transactions';
 
 export const runtime = 'nodejs';
@@ -22,5 +22,5 @@ export async function GET(request: NextRequest) {
       return new NextResponse(walletTransactionsToCsv(rows), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="wallet-transactions.csv"' } });
     }
     return NextResponse.json(await listWalletTransactions(params, base));
-  } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 403 }); }
+  } catch (e: any) { return NextResponse.json({ error: e.message }, { status: errorStatus(e.message, 403) }); }
 }

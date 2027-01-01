@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/server-auth';
+import { requireAdmin, errorStatus } from '@/lib/server-auth';
 import { collection } from '@/lib/mongodb';
 import { getActiveBvRate, withComputedPrice, type StoredPackage } from '@/lib/package-config';
 
 export const runtime = 'nodejs';
-const fail = (error: any) => NextResponse.json({ error: error.message || 'Package request failed.' }, { status: error.message?.includes('Authentication') ? 401 : 400 });
+const fail = (error: any) => NextResponse.json({ error: error.message || 'Package request failed.' }, { status: errorStatus(error.message) });
 
 /** Capping per payout in rupees: blank / 0 means no capping. */
 const parseCap = (v: unknown) => { if (v === '' || v === null || v === undefined) return null; const n = Number(v); if (!Number.isFinite(n) || n < 0) throw new Error('Capping must be a rupee amount of zero or more.'); return n > 0 ? Math.round(n * 100) / 100 : null; };

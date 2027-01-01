@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/server-auth';
+import { requireAdmin, errorStatus } from '@/lib/server-auth';
 import { collection } from '@/lib/mongodb';
 import { failWithdrawalAndRefund, startPayout, toWithdrawalId } from '@/lib/withdrawal-state';
 import { notify } from '@/lib/notifications';
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const data = rows.map((r: any) => ({ ...r, _id: String(r._id), member: byUid.get(r.userId) || { uid: r.userId }, hasProof: Boolean(r.proof?.url), proof: undefined }));
     data.sort((a: any, b: any) => Number(['pending', 'approved', 'processing'].includes(b.status)) - Number(['pending', 'approved', 'processing'].includes(a.status)));
     return NextResponse.json({ data, pending: data.filter((d: any) => ['pending', 'approved', 'processing'].includes(d.status)).length });
-  } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 403 }); }
+  } catch (e: any) { return NextResponse.json({ error: e.message }, { status: errorStatus(e.message, 403) }); }
 }
 
 export async function PATCH(request: NextRequest) {
@@ -47,5 +47,5 @@ export async function PATCH(request: NextRequest) {
     }
     if (!changed) throw new Error('Withdrawal is no longer in a state that allows this action.');
     return NextResponse.json({ success: true });
-  } catch (e: any) { return NextResponse.json({ error: e.message || 'Withdrawal update failed.' }, { status: 400 }); }
+  } catch (e: any) { return NextResponse.json({ error: e.message || 'Withdrawal update failed.' }, { status: errorStatus(e.message) }); }
 }

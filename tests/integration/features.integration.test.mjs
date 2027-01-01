@@ -850,3 +850,66 @@ describe('F16 Hardening: simultaneous requests, underpayment, login lockout', ()
     denied(r); assert.match(r.body.error, /Too many/i);
   });
 });
+
+describe('F17 Leftover fixes: 403 for non-admins, profile ignored fields, validation before "already waiting", per-IP lockout', () => {
+  it('F17-01 non-admin on admin routes gets 401/403 (never 400)', async () => {
+    const u = await joinFree(ctx.admin.left, 'f17');
+    const calls = await Promise.all([
+      api('PATCH', '/api/admin/settings', { token: u.token, json: { matchingRate: 0.5 } }),
+      api('PATCH', '/api/admin/packages', { token: u.token, json: { id: 'basic', cappingInr: 1 } }),
+      api('PATCH', '/api/admin/withdrawals', { token: u.token, json: { id: 'x', status: 'rejected' } }),
+      api('GET', '/api/admin/company-ledger', { token: u.token }),
+      api('GET', '/api/admin/company-commissions', { token: u.token }),
+      api('GET', '/api/admin/company-overview', { token: u.token }),
+      api('DELETE', '/api/admin/kyc', { token: u.token, json: { distributorId: ctx.admin.uid } }),
+      api('GET', '/api/admin/settings'),
+    ]);
+    assert.deepEqual(calls.map((c) => c.status), [403, 403, 403, 403, 403, 403, 403, 401], calls.map(say).join(' || '));
+  });
+  it('F17-02 profile update lists the fields it ignored', async () => {
+    const u = await joinFree(ctx.admin.left, 'f17p');
+    const r = await api('PATCH', '/api/profile', { token: u.token, json: { displayName: 'New Name', role: 'admin', commissionBvBalance: 99999 } });
+    assert.equal(r.status, 200); assert.deepEqual(r.body.ignored.sort(), ['commissionBvBalance', 'role']);
+    assert.equal((await dist(u.uid)).commissionBvBalance ?? 0, 0);
+  });
+  it('F17-03 a wrong plan is reported as such even while another payment is waiting', async () => {
+    const u = await joinFree(ctx.admin.left, 'f17w'); await seedKyc(u.uid);
+    const ok = await api('POST', '/api/payments/qr', { token: u.token, json: planBody(nextUtr()) }); assert.equal(ok.status, 200, say(ok));
+    const bad = await api('POST', '/api/payments/qr', { token: u.token, json: planBody(nextUtr(), { packageId: 'nope' }) });
+    denied(bad); assert.doesNotMatch(bad.body.error, /already waiting/i);
+    const again = await api('POST', '/api/payments/qr', { token: u.token, json: planBody(nextUtr()) });
+    denied(again); assert.match(again.body.error, /already waiting/i);
+  });
+  it('F17-04 one IP address trying many different logins is locked after 40 failures', async () => {
+    const ip = { 'x-forwarded-for': `10.9.${Math.floor(Math.random() * 200)}.${Math.floor(Math.random() * 200)}` };
+    const bad = (i) => fetch(BASE + '/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json', ...ip }, body: JSON.stringify({ mode: 'login', identifier: `nobody${i}`, password: 'wrongpass1' }) }).then((r) => r.json());
+    for (let i = 0; i < 40; i++) await bad(i);
+    const r = await bad(99); assert.match(r.error, /Too many/i);
+  });
+});
+
+describe('F18 Network tree endpoint: whole subtree in one call, members limited to their own downline', () => {
+  it('F18-01 admin, member and outsider see exactly what they should, with display fields only', async () => {
+    const a = await joinFree(ctx.admin.left, 'f18a');
+    const b = await joinFree(a.left, 'f18b');
+    const out = await joinFree(ctx.admin.right, 'f18o');
+    const tree = (u, root) => api('GET', `/api/network/tree${root ? `?root=${root}` : ''}`, { token: u.token });
+
+    const own = await tree(a);                       // default root = the caller
+    assert.equal(own.status, 200, say(own));
+    assert.deepEqual(own.body.nodes.map((n) => n.uid).sort(), [a.uid, b.uid].sort());
+    assert.equal(own.body.truncated, false);
+    for (const n of own.body.nodes) for (const k of ['email', 'phone', 'passwordHash', 'payoutUpi']) assert.ok(!(k in n), `${k} leaked`);
+
+    assert.equal((await tree(a, b.uid)).status, 200);            // own downline member
+    denied(await tree(a, out.uid)); assert.equal((await tree(a, out.uid)).status, 403);  // outsider
+    assert.equal((await tree(b, a.uid)).status, 403);            // upline is not visible
+    assert.equal((await tree(a, 'no-such-uid')).status, 404);
+    assert.equal((await api('GET', '/api/network/tree')).status, 401);
+
+    const all = await tree(ctx.admin, ctx.admin.uid);            // admin sees the whole tree in one call
+    const ids = new Set(all.body.nodes.map((n) => n.uid));
+    for (const u of [a, b, out]) assert.ok(ids.has(u.uid), `admin tree misses ${u.username}`);
+    assert.equal((await tree(ctx.admin, out.uid)).status, 200);
+  });
+});

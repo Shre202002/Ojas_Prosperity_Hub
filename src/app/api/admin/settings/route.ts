@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/server-auth';
+import { requireAdmin, errorStatus } from '@/lib/server-auth';
 import { collection } from '@/lib/mongodb';
 import { getActiveBvRate } from '@/lib/package-config';
 import { getMatchingRate, getMatchingLevels, MAX_MATCHING_LEVELS } from '@/lib/matching';
 export const runtime = 'nodejs';
-export async function GET(request: NextRequest) { try { await requireAdmin(request); const settings = await (await collection<any>('settings')).findOne({ _id: 'platform' }); const current = await getActiveBvRate(); return NextResponse.json({ data: { bvRate: Number(current.rate), currency: current.currency || 'INR', withdrawalLimit12h: Number(settings?.withdrawalLimit12h || 2500), matchingRate: await getMatchingRate(), matchingLevels: await getMatchingLevels() } }, { headers: { 'Cache-Control': 'no-store' } }); } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 403 }); } }
+export async function GET(request: NextRequest) { try { await requireAdmin(request); const settings = await (await collection<any>('settings')).findOne({ _id: 'platform' }); const current = await getActiveBvRate(); return NextResponse.json({ data: { bvRate: Number(current.rate), currency: current.currency || 'INR', withdrawalLimit12h: Number(settings?.withdrawalLimit12h || 2500), matchingRate: await getMatchingRate(), matchingLevels: await getMatchingLevels() } }, { headers: { 'Cache-Control': 'no-store' } }); } catch (e: any) { return NextResponse.json({ error: e.message }, { status: errorStatus(e.message, 403) }); } }
 export async function PATCH(request: NextRequest) {
   try {
     const { token } = await requireAdmin(request);
@@ -23,5 +23,5 @@ export async function PATCH(request: NextRequest) {
     await store.updateOne({ _id: 'platform' }, { $set: item, $unset: { paymentQrUrl: '', upiId: '', payeeName: '' } }, { upsert: true });
     const current = await getActiveBvRate();
     return NextResponse.json({ data: { ...item, matchingRate: await getMatchingRate(), matchingLevels: await getMatchingLevels(), bvRate: current.rate, currency: current.currency || 'INR' } });
-  } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 400 }); }
+  } catch (e: any) { return NextResponse.json({ error: e.message }, { status: errorStatus(e.message) }); }
 }

@@ -38,13 +38,20 @@ export const PRODUCT_BV = { pA: 1250, pB: 100 };
 export const itemsForBv = (bv) => { if (bv % 1250) throw new Error(`bv ${bv} is not a multiple of 1250`); return [{ id: 'pA', qty: bv / 1250 }]; };
 
 // ------------------------------------------------------------ http
-export async function api(method, route, { token, json, headers = {} } = {}) {
-  const init = { method, headers: { ...headers }, signal: AbortSignal.timeout(240_000) };
-  if (token) init.headers.Authorization = `Bearer ${token}`;
-  if (json !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(json); }
-  const res = await fetch(BASE + route, init);
-  const text = await res.text(); let body; try { body = JSON.parse(text); } catch { body = text; }
-  return { status: res.status, body, ok: res.ok };
+// node:http with a fresh connection per request (the dev server resets idle keep-alive sockets, which broke long runs with fetch).
+import http from 'node:http';
+export function api(method, route, { token, json, headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const h = { ...headers, Connection: 'close' }; let payload;
+    if (token) h.Authorization = `Bearer ${token}`;
+    if (json !== undefined) { payload = JSON.stringify(json); h['Content-Type'] = 'application/json'; h['Content-Length'] = Buffer.byteLength(payload); }
+    const req = http.request({ host: 'localhost', port: PORT, path: route, method, headers: h, agent: false, timeout: 240_000 }, (res) => {
+      const chunks = []; res.on('data', (c) => chunks.push(c));
+      res.on('end', () => { const text = Buffer.concat(chunks).toString('utf8'); let body; try { body = JSON.parse(text); } catch { body = text; } resolve({ status: res.statusCode, body, ok: res.statusCode < 400 }); });
+    });
+    req.on('timeout', () => req.destroy(new Error('request timed out'))); req.on('error', reject);
+    if (payload) req.write(payload); req.end();
+  });
 }
 export const say = (r) => `${r.status} ${JSON.stringify(r.body).slice(0, 240)}`;
 
