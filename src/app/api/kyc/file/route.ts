@@ -7,7 +7,7 @@ import { KYC_DOC_TYPES } from '@/lib/kyc-docs';
 export const runtime = 'nodejs';
 
 // GET /api/kyc/file?id=<submissionId>&type=idProof|addressProof|selfie
-// Streams a KYC document to the member who owns it, the sponsor assigned to review it, or an admin.
+// Streams a KYC document to the member who owns it or an admin.
 // The storage provider's URL is never sent to the browser.
 export async function GET(request: NextRequest) {
   try {
@@ -23,8 +23,7 @@ export async function GET(request: NextRequest) {
 
     const isAdmin = await requireAdmin(request).then(() => true, () => false);
     const isOwner = submission.distributorId === session.uid;
-    const isReviewer = submission.reviewerType === 'sponsor' && submission.sponsorId === session.uid;
-    if (!isAdmin && !isOwner && !isReviewer) return NextResponse.json({ error: 'You do not have access to this document.' }, { status: 403 });
+    if (!isAdmin && !isOwner) return NextResponse.json({ error: 'You do not have access to this document.' }, { status: 403 });
 
     const upstream = await fetchStoredDocument(doc);
     return new NextResponse(upstream.body, {

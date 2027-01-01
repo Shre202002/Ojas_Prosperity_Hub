@@ -3,12 +3,13 @@ import { requireUser } from '@/lib/server-auth';
 import { getMongoDb } from '@/lib/mongodb';
 import { uploadKycFile } from '@/lib/imagekit';
 import { publicSubmission } from '@/lib/kyc-docs';
+import { notifyAdmins } from '@/lib/notifications';
 import { tryAutoActivate } from '@/lib/member-activation';
 
 export const runtime = 'nodejs';
 const TYPES = ['idProof', 'addressProof', 'selfie'] as const;
 
-/** The sponsor who added a member uploads that member's 3 KYC documents; the member is verified immediately (Super Admin can still reject or delete). */
+/** The sponsor who added a member may upload that member's 3 KYC documents, but only the Super Admin verifies them (status stays pending). */
 export async function POST(request: NextRequest) {
   try {
     const session = await requireUser(request);
@@ -26,9 +27,10 @@ export async function POST(request: NextRequest) {
     }
     const existing = await db.collection('kycSubmissions').findOne({ distributorId }, { sort: { submittedAt: -1 } });
     const now = new Date();
-    const data = { ...(existing || {}), id: existing?.id || `KYC_${distributorId}_${Date.now()}`, distributorId, sponsorId: member.sponsorId || null, reviewerType: 'sponsor', submittedBy: 'sponsor', status: 'verified', ...documents, submittedAt: existing?.submittedAt || now, updatedAt: now, reviewedBy: session.uid, reviewedAt: now, rejectionReason: null, rejectedDocuments: [] };
+    const data = { ...(existing || {}), id: existing?.id || `KYC_${distributorId}_${Date.now()}`, distributorId, sponsorId: member.sponsorId || null, reviewerType: 'admin', submittedBy: 'sponsor', status: 'pending', ...documents, submittedAt: existing?.submittedAt || now, updatedAt: now, reviewedBy: null, reviewedAt: null, rejectionReason: null, rejectedDocuments: [] };
     await db.collection('kycSubmissions').updateOne({ id: data.id }, { $set: data }, { upsert: true });
-    await db.collection('distributors').updateOne({ uid: distributorId }, { $set: { kycStatus: 'verified', updatedAt: now } });
+    await db.collection('distributors').updateOne({ uid: distributorId }, { $set: { kycStatus: 'pending', updatedAt: now } });
+    await notifyAdmins({ type: 'kyc_submitted', title: 'New KYC to review', body: `${member.name || 'A member'}'s documents were uploaded by their sponsor.`, link: '/dashboard/admin/kyc' });
     await tryAutoActivate(distributorId);
     return NextResponse.json({ data: publicSubmission(data) });
   } catch (error: any) {

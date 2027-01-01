@@ -26,7 +26,6 @@ const memberNav: NavItem[] = [
   { name: 'My Network', short: 'Network', href: '/dashboard/network', icon: Network },
   { name: 'Wallets', short: 'Wallets', href: '/dashboard/wallet', icon: WalletCards },
   { name: 'KYC Verification', short: 'KYC', href: '/dashboard/kyc', icon: ShieldCheck },
-  { name: 'Network Reviews', short: 'Reviews', href: '/dashboard/network/reviews', icon: ClipboardCheck },
   { name: 'Repurchase', short: 'Repurchase', href: '/dashboard/repurchase', icon: Repeat },
   { name: 'Upgrade Plan', short: 'Upgrade', href: '/dashboard/upgrade', icon: Repeat },
   { name: 'My Rank', short: 'Rank', href: '/dashboard/ranks', icon: Trophy },

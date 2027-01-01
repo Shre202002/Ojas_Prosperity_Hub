@@ -913,3 +913,39 @@ describe('F18 Network tree endpoint: whole subtree in one call, members limited 
     assert.equal((await tree(ctx.admin, out.uid)).status, 200);
   });
 });
+
+describe('F19 KYC is verified by the Super Admin only (not by the sponsor)', () => {
+  it('F19-01 a sponsor cannot approve, reject or edit KYC, through any route', async () => {
+    const sponsor = await joinFree(ctx.admin.left, 'f19s'); const member = await joinFree(sponsor.left, 'f19m');
+    await seedKyc(member.uid); await db.collection('distributors').updateOne({ uid: member.uid }, { $set: { kycStatus: 'pending' } });
+    const calls = await Promise.all([
+      api('PATCH', '/api/admin/kyc', { token: sponsor.token, json: { distributorId: member.uid, status: 'verified' } }),
+      api('PATCH', '/api/data/kycSubmissions', { token: sponsor.token, json: { id: `KYC_${member.uid}`, status: 'verified' } }),
+      api('PATCH', '/api/data/distributors', { token: sponsor.token, json: { id: member.uid, kycStatus: 'verified' } }),
+    ]);
+    calls.forEach(denied);
+    assert.equal((await dist(member.uid)).kycStatus, 'pending');
+  });
+  it('F19-02 the sponsor upload route never verifies (fails safely without storage, member stays unverified)', async () => {
+    const sponsor = await joinFree(ctx.admin.left, 'f19u'); const member = await joinFree(sponsor.left, 'f19v');
+    await db.collection('distributors').updateOne({ uid: member.uid }, { $set: { addedBy: sponsor.uid } });
+    const form = new FormData(); form.append('distributorId', member.uid);
+    for (const t of ['idProof', 'addressProof', 'selfie']) form.append(t, new Blob(['x'], { type: 'image/png' }), `${t}.png`);
+    const r = await api('POST', '/api/kyc/member', { token: sponsor.token, form });
+    assert.notEqual(r.body?.data?.status, 'verified', say(r));
+    assert.notEqual((await dist(member.uid)).kycStatus, 'verified');
+  });
+  it('F19-03 a sponsor cannot open a member\'s KYC document; the owner and the Super Admin get past the access check', async () => {
+    const sponsor = await joinFree(ctx.admin.left, 'f19d'); const member = await joinFree(sponsor.left, 'f19e');
+    await seedKyc(member.uid); await db.collection('kycSubmissions').updateOne({ distributorId: member.uid }, { $set: { sponsorId: sponsor.uid, reviewerType: 'sponsor' } });
+    const get = (u) => api('GET', `/api/kyc/file?id=KYC_${member.uid}&type=idProof`, { token: u.token });
+    assert.equal((await get(sponsor)).status, 403);
+    assert.notEqual((await get(member)).status, 403);
+    assert.notEqual((await get(ctx.admin)).status, 403);
+  });
+  it('F19-04 the Super Admin can verify KYC', async () => {
+    const member = await joinFree(ctx.admin.left, 'f19a'); await seedKyc(member.uid);
+    const ok = await api('PATCH', '/api/admin/kyc', { token: ctx.admin.token, json: { distributorId: member.uid, status: 'verified' } });
+    assert.equal(ok.status, 200, say(ok)); assert.equal((await dist(member.uid)).kycStatus, 'verified');
+  });
+});

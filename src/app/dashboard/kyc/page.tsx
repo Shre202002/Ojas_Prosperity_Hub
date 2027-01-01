@@ -103,7 +103,7 @@ export default function KYCPage() {
       try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
       setFiles({ idProof: null, addressProof: null, selfie: null });
       setJustSubmitted(true);
-      toast({ title: 'KYC submitted', description: distributor.sponsorId ? 'Your sponsor and the Admin team can now review your documents.' : 'Your documents will be verified by the Admin team.' });
+      toast({ title: 'KYC submitted', description: 'The Super Admin will verify your documents.' });
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Submission failed', description: e.message });
     } finally {
