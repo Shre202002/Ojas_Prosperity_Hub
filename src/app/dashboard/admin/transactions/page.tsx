@@ -54,6 +54,8 @@ export default function AdminTransactionsPage() {
   const filteredTransactions = transactions?.filter(t => 
     idOf(t).toLowerCase().includes(searchTerm.toLowerCase()) ||
     String(t.distributorId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    String(t.distributorName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    String(t.distributorUsername || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     String(t.utr || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     String(t.razorpayPaymentId || '').toLowerCase().includes(searchTerm.toLowerCase())
   ) || [];
@@ -73,10 +75,10 @@ export default function AdminTransactionsPage() {
   };
 
   const exportToCSV = () => {
-    const headers = ['ID', 'Distributor', 'Package', 'Amount', 'Status', 'Date'];
+    const headers = ['ID', 'Member', 'Package', 'Amount', 'Status', 'Date'];
     const rows = filteredTransactions.map(t => [
       idOf(t),
-      t.distributorId || 'N/A',
+      t.distributorName || t.distributorId || 'N/A',
       t.packageId || t.kind || '',
       (Number(t.amount || 0) / 100).toFixed(2),
       t.status,
@@ -143,7 +145,7 @@ export default function AdminTransactionsPage() {
             <div className="relative w-full md:w-96">
               <Search className="absolute left-4 top-3.5 w-4 h-4 text-muted-foreground" />
               <Input 
-                placeholder="Search by ID, User, or Payment ID..." 
+                placeholder="Search by ID, name, username or Transaction ID..." 
                 className="pl-12 h-11 sm:h-14 rounded-2xl border-border font-medium"
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
@@ -174,7 +176,7 @@ export default function AdminTransactionsPage() {
             <TableHeader className="bg-muted">
               <TableRow>
                 <TableHead className="font-bold">Transaction ID</TableHead>
-                <TableHead className="font-bold">Distributor</TableHead>
+                <TableHead className="font-bold">Member</TableHead>
                 <TableHead className="font-bold">Package</TableHead>
                 <TableHead className="font-bold">Amount</TableHead>
                 <TableHead className="font-bold">Status</TableHead>
@@ -200,7 +202,8 @@ export default function AdminTransactionsPage() {
                   <TableCell className="font-mono-data text-xs">{idOf(t).slice(0, 12)}...</TableCell>
                   <TableCell>
                     <div className="space-y-0.5">
-                      <p className="font-bold text-sm">{t.distributorId || 'Guest'}</p>
+                      <p className="font-bold text-sm">{t.distributorName || t.distributorId || 'Guest'}</p>
+                      {t.distributorUsername && <p className="text-xs text-muted-foreground">@{t.distributorUsername}</p>}
                       <p className="text-[10px] text-muted-foreground uppercase">{t.razorpayPaymentId || t.utr || 'No Payment ID'}</p>
                     </div>
                   </TableCell>

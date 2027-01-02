@@ -56,6 +56,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         if (owner) { d.ownerRank = owner.rank; d.ownerKycStatus = owner.kycStatus; d.ownerActivated = Boolean(owner.rank === 'Admin' || owner.activatedAt || owner.packageId); }
       }
     }
+    // Payment records only store the member's id; add their name so screens can show a person instead of an id.
+    if (name === 'transactions' && docs.length) {
+      const people = await (await collection<any>('distributors')).find({ uid: { $in: Array.from(new Set(docs.map((d: any) => d.distributorId).filter(Boolean))) } }, { projection: { uid: 1, name: 1, username: 1 } }).toArray();
+      const byUid = new Map(people.map((o: any) => [o.uid, o]));
+      for (const d of docs as any[]) { const who = byUid.get(d.distributorId); if (who) { d.distributorName = who.name || ''; d.distributorUsername = who.username || ''; } }
+    }
     return NextResponse.json({ data: name === 'kycSubmissions' ? docs.map((d: any) => publicSubmission(d)) : PUBLIC_COLLECTIONS.has(name) ? maskDeep(docs) : docs });
   } catch (error) { return response(error); }
 }
